@@ -1,4 +1,10 @@
+<p align="center">
+  <img src="assets/viper402-logo.png" alt="Viper402 cyber-viper logo: armored viper head in neon emerald and violet" width="220">
+</p>
+
 # Viper402
+
+<p align="center"><a href="https://viper402.dev">viper402.dev</a> · <a href="https://api.viper402.dev/health">API health</a></p>
 
 Pay-per-call (x402 V2, Solana USDC) pre-trade safety & swap-routing API for autonomous Solana trading agents, running on **Cloudflare Workers**, plus an installable MCP server.
 

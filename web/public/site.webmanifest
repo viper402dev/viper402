@@ -13,8 +13,8 @@
       "type": "image/png"
     },
     {
-      "src": "/assets/viper402-logo.webp",
-      "sizes": "2048x2048",
+      "src": "/logo.webp",
+      "sizes": "512x512",
       "type": "image/webp"
     }
   ]
