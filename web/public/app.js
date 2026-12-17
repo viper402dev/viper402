@@ -168,7 +168,7 @@
     var t0 = performance.now();
     fetch(API + "/v1/preflight", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "x-viper402-free-tier": "1" },
       body: JSON.stringify({ mint: mint, amountSol: amount, side: sideInput.value }),
       signal: inflight ? inflight.signal : undefined
     })

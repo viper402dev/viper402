@@ -117,7 +117,7 @@
           {
             "@type": "Question",
             "name": "Do I need an account or API key to use Viper402?",
-            "acceptedAnswer": { "@type": "Answer", "text": "No. Viper402 has no accounts and no API keys. Each IP gets 15 free calls per day for development and testing. After that, calls are paid per request in USDC through x402 V2." }
+            "acceptedAnswer": { "@type": "Answer", "text": "No. Viper402 has no accounts and no API keys. Unpaid calls return HTTP 402 by default. For development and testing you can opt in to a free tier of 15 calls per day per IP with the header X-Viper402-Free-Tier: 1 or ?free=1. Paid calls are charged per request in USDC through x402 V2." }
           },
           {
             "@type": "Question",
@@ -193,7 +193,7 @@
         <ul class="stats" aria-label="Key facts">
           <li><b>SAFE</b><span>CAUTION · BLOCK verdicts</span></li>
           <li><b>~$0.01</b><span>USDC per preflight</span></li>
-          <li><b>15/day</b><span>free calls per IP</span></li>
+          <li><b>15/day</b><span>free calls per IP (opt-in)</span></li>
           <li><b>0</b><span>private keys on server</span></li>
         </ul>
       </div>
@@ -331,8 +331,8 @@
 
         <div class="free-tier">
           <div>
-            <h3>Free tier, then automatic HTTP 402</h3>
-            <p>Every IP gets <strong>15 free calls per day</strong> (reset at 00:00 UTC) for local development and testing. After that, paid endpoints answer <code>HTTP 402 Payment Required</code> with an x402 V2 <code>PAYMENT-REQUIRED</code> header. Settlement runs through the <a href="https://facilitator.payai.network" target="_blank" rel="noopener">PayAI facilitator</a> on Solana Mainnet, CAIP-2 <code>solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp</code>. <code>GET /health</code> and <code>GET /.well-known/x402</code> are always free.</p>
+            <h3>HTTP 402 by default, with an opt-in free tier</h3>
+            <p>Unpaid calls to paid endpoints answer <code>HTTP 402 Payment Required</code> by default. For local development and testing, opt in to the free tier of <strong>15 calls per day</strong> per IP (reset at 00:00 UTC) by sending the <code>X-Viper402-Free-Tier: 1</code> header or adding <code>?free=1</code>; once it is used up, those calls also get <code>HTTP 402</code> with an x402 V2 <code>PAYMENT-REQUIRED</code> header. Settlement runs through the <a href="https://facilitator.payai.network" target="_blank" rel="noopener">PayAI facilitator</a> on Solana Mainnet, CAIP-2 <code>solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp</code>. <code>GET /health</code> and <code>GET /.well-known/x402</code> are always free.</p>
           </div>
           <div class="code">
             <div class="code-bar"><span>discovery</span><button type="button" class="copy" data-copy="curl-catalog">Copy</button></div>
@@ -347,7 +347,7 @@
         <div class="section-head">
           <p class="kicker">MCP Server</p>
           <h2 id="mcp-title">Plug Viper402 into your agent stack</h2>
-          <p><code>viper402-mcp</code> is a stdio MCP server with two tools: <code>preflight_token</code> ($0.01) and <code>build_safe_swap</code> ($0.015). It works with Claude Code, Cursor, and any MCP-compatible host such as elizaOS or a Solana Agent Kit agent. Without <code>SOLANA_PRIVATE_KEY</code> it uses the free tier.</p>
+          <p><code>viper402-mcp</code> is a stdio MCP server with two tools: <code>preflight_token</code> ($0.01) and <code>build_safe_swap</code> ($0.015). It works with Claude Code, Cursor, and any MCP-compatible host such as elizaOS or a Solana Agent Kit agent. Without <code>SOLANA_PRIVATE_KEY</code> it opts in to the free tier automatically.</p>
         </div>
 
         <div class="grid-2">
@@ -416,7 +416,7 @@ console.log(await res.json());</code></pre>
           </details>
           <details>
             <summary><h3>Do I need an account or API key to use Viper402?</h3></summary>
-            <p>No. Viper402 has no accounts and no API keys. Each IP gets 15 free calls per day for development and testing. After that, calls are paid per request in USDC through x402 V2.</p>
+            <p>No. Viper402 has no accounts and no API keys. Unpaid calls return HTTP 402 by default. For development and testing you can opt in to a free tier of 15 calls per day per IP with the header X-Viper402-Free-Tier: 1 or ?free=1. Paid calls are charged per request in USDC through x402 V2.</p>
           </details>
           <details>
             <summary><h3>How does PayAI settlement work, and does the agent pay gas?</h3></summary>

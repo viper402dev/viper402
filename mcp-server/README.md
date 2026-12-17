@@ -66,11 +66,11 @@ VIPER402_API_URL = "https://api.viper402.dev"
 | Variable | Default | Description |
 | --- | --- | --- |
 | `VIPER402_API_URL` | `https://api.viper402.dev` | Viper402 API base URL. |
-| `SOLANA_PRIVATE_KEY` | unset | Optional agent wallet secret key (base58 or JSON byte array) holding USDC. Without it, the 15 calls/day free tier is used. |
+| `SOLANA_PRIVATE_KEY` | unset | Optional agent wallet secret key (base58 or JSON byte array) holding USDC. Without it, the server opts in to the 15 calls/day free tier (sends `X-Viper402-Free-Tier: 1`). |
 | `VIPER402_MAX_PRICE_USDC` | `0.05` | Per-call spend cap for x402 payments. |
 | `SOLANA_RPC_URL` | x402 default | Optional RPC used by the x402 client to build payments. |
 
-Payments use x402 V2 (exact scheme, USDC on Solana) and only happen when `SOLANA_PRIVATE_KEY` is set and the free tier is exhausted.
+Payments use x402 V2 (exact scheme, USDC on Solana) and only happen when `SOLANA_PRIVATE_KEY` is set. Unpaid `/v1/*` requests get HTTP 402 by default; the free tier is opt-in via `X-Viper402-Free-Tier: 1` or `?free=1`, which this server sends automatically when no wallet is configured.
 
 ## License
 

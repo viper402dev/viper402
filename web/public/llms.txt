@@ -12,7 +12,8 @@
 - Asset: USDC (Solana)
 - Facilitator: https://facilitator.payai.network
 - Payment headers: PAYMENT-REQUIRED (402 response), PAYMENT-SIGNATURE (paid retry), PAYMENT-RESPONSE
-- Free tier: 15 calls/day per IP, resets 00:00 UTC; then HTTP 402 Payment Required
+- Default: unpaid /v1/* calls return HTTP 402 Payment Required
+- Free tier (opt-in): send header X-Viper402-Free-Tier: 1 (or true) or query ?free=1 (or ?free=true) for 15 calls/day per IP, resets 00:00 UTC; then HTTP 402
 - Failed calls (4xx/5xx) are not settled.
 
 ## Endpoints
@@ -49,7 +50,7 @@ Output fields: verdict, swapTransactionBase64, lastValidBlockHeight, simulationU
 ## MCP
 - Package: viper402-mcp (stdio). Live on npm: npx -y viper402-mcp (https://www.npmjs.com/package/viper402-mcp). Source: https://github.com/viper402dev/viper402
 - Tools: preflight_token ($0.01), build_safe_swap ($0.015)
-- Env: VIPER402_API_URL=https://api.viper402.dev, SOLANA_PRIVATE_KEY (optional; free tier used without it), VIPER402_MAX_PRICE_USDC (default 0.05)
+- Env: VIPER402_API_URL=https://api.viper402.dev, SOLANA_PRIVATE_KEY (optional; without it the server opts in to the free tier via X-Viper402-Free-Tier: 1), VIPER402_MAX_PRICE_USDC (default 0.05)
 
 ## Verdicts
 - SAFE: no major risk flags found

@@ -11,7 +11,8 @@ Default URL: **https://api.viper402.dev**
 | POST /v1/preflight | $0.01 | SAFE/CAUTION/BLOCK verdict, risk score, flags, Token-2022 extensions, holder concentration, launch bundle, price impact, slippage & priority fee |
 | POST /v1/build-safe-swap | $0.015 | preflight gate (422 on BLOCK) -> Jupiter swap -> Helius simulation -> unsigned tx |
 
-- 15 free calls/day per IP (Durable Object RateLimiterDO, SQLite, UTC-day reset), then HTTP 402 with x402 V2 headers (PAYMENT-REQUIRED / PAYMENT-SIGNATURE / PAYMENT-RESPONSE), settled by PayAI (https://facilitator.payai.network) on solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp (devnet: solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1).
+- Unpaid `/v1/*` calls return HTTP 402 by default, with x402 V2 headers (PAYMENT-REQUIRED / PAYMENT-SIGNATURE / PAYMENT-RESPONSE), settled by PayAI (https://facilitator.payai.network) on solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp (devnet: solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1).
+- Optional free tier, **opt-in**: send header `X-Viper402-Free-Tier: 1` (or `true`) or query `?free=1` (or `?free=true`) to get 15 free calls/day per IP (Durable Object RateLimiterDO, SQLite, UTC-day reset). Once used up, those calls also get HTTP 402. `viper402-mcp` 0.1.2+ sends the opt-in header automatically when no `SOLANA_PRIVATE_KEY` is set.
 - IPv6 clients are bucketed per /64 (FREE_TIER_IPV6_PREFIX) so rotating privacy-relay addresses can't reset the free tier.
 - Hot mints cached 15s with the Workers Cache API. Replayed payment payloads get 409.
 - Failed calls (4xx/5xx) are not settled, so callers aren't charged for them.

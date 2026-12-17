@@ -81,7 +81,7 @@ app.use(
   cors({
     origin: "*",
     allowMethods: ["GET", "HEAD", "POST", "OPTIONS"],
-    allowHeaders: ["Content-Type", "Accept", "Authorization", "PAYMENT-SIGNATURE", "X-PAYMENT", "Idempotency-Key"],
+    allowHeaders: ["Content-Type", "Accept", "Authorization", "PAYMENT-SIGNATURE", "X-PAYMENT", "Idempotency-Key", "X-Viper402-Free-Tier"],
     exposeHeaders: [
       "PAYMENT-REQUIRED",
       "PAYMENT-RESPONSE",
@@ -111,6 +111,8 @@ app.get("/health", (c) => {
 app.get("/", (c) => c.json(discoveryDocument(c.get("cfg"))));
 app.get("/.well-known/x402", (c) => c.json(discoveryDocument(c.get("cfg"))));
 app.get("/openapi.json", (c) => c.json(openApiDocument(c.get("cfg"))));
+// Browsers and directory scanners request /favicon.ico on the API host; point them at the site icon.
+app.get("/favicon.ico", (c) => c.redirect("https://viper402.dev/favicon-192x192.png", 302));
 
 // ---------- x402 V2 paywall, memoized per config key ----------
 const paywalls = new Map<string, MiddlewareHandler>();
@@ -158,7 +160,13 @@ function getPaywall(cfg: Config): MiddlewareHandler | null {
   return mw as unknown as MiddlewareHandler;
 }
 
-// ---------- free tier gate (Durable Object), then paywall ----------
+// ---------- paywall by default; opt-in free tier (Durable Object) ----------
+const isTruthyOptIn = (v: string | undefined) => v !== undefined && ["1", "true"].includes(v.trim().toLowerCase());
+/** The 15/day free tier is opt-in: header X-Viper402-Free-Tier: 1|true or query ?free=1|true. */
+function wantsFreeTier(c: { req: { header(n: string): string | undefined; query(n: string): string | undefined } }): boolean {
+  return isTruthyOptIn(c.req.header("x-viper402-free-tier")) || isTruthyOptIn(c.req.query("free"));
+}
+
 app.use("/v1/*", async (c, next) => {
   const cfg = c.get("cfg");
   const paywall = getPaywall(cfg);
@@ -172,6 +180,11 @@ app.use("/v1/*", async (c, next) => {
       return c.json({ error: "PAYMENT_REPLAYED", message: "This payment payload was already submitted." }, 409);
     }
     return paywall ? runPaywall(paywall, c, next) : next();
+  }
+  // Unpaid requests go straight to the x402 paywall (HTTP 402) unless they opt in to the free tier.
+  if (!wantsFreeTier(c)) {
+    if (paywall) return runPaywall(paywall, c, next);
+    return next(); // paywall not configured (no SOLANA_PAY_TO): serve without payment
   }
   const limit = cfg.freeTierDailyLimit;
   let allowed = false;

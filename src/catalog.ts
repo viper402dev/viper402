@@ -129,7 +129,13 @@ export function discoveryDocument(config: Config) {
       paymentRequiredHeader: "PAYMENT-REQUIRED",
       paymentResponseHeader: "PAYMENT-RESPONSE",
     },
-    freeTier: { callsPerDayPerIp: config.freeTierDailyLimit, resetsAt: "00:00 UTC" },
+    freeTier: {
+      callsPerDayPerIp: config.freeTierDailyLimit,
+      resetsAt: "00:00 UTC",
+      optIn: true,
+      howToOptIn: "Send header X-Viper402-Free-Tier: 1 (or true), or add query parameter ?free=1 (or ?free=true).",
+      default: "Unpaid /v1/* requests without the opt-in return HTTP 402 with the x402 V2 PAYMENT-REQUIRED challenge.",
+    },
     endpoints,
     free: [{ resource: base + "/health", method: "GET" }, { resource: base + "/.well-known/x402", method: "GET" }],
     mcp: { package: "viper402-mcp", command: "npx -y viper402-mcp", env: ["VIPER402_API_URL", "SOLANA_PRIVATE_KEY (optional)"] },
@@ -182,12 +188,14 @@ export function openApiDocument(config: Config) {
     info: {
       title: config.serviceName,
       version: VERSION,
+      contact: { name: "Viper402", url: "https://viper402.dev", email: "hustle0x+viper402@mail.grokbot.com" },
       description:
         "Headless pre-trade safety & swap-routing intelligence for autonomous Solana trading agents. Pay per call in USDC on Solana via x402 V2. No accounts, no API keys.",
       "x-guidance":
         "POST /v1/preflight with a JSON body {\"mint\":\"<SPL or Token-2022 mint>\"} to get a SAFE/CAUTION/BLOCK verdict, risk score, flags, and recommended slippage and priority fee ($0.01 USDC). " +
         "POST /v1/build-safe-swap with {\"userPublicKey\",\"inputMint\",\"outputMint\",\"amountLamports\"} to get a preflight-gated, simulated unsigned Jupiter swap transaction ($0.015 USDC). " +
-        "Each IP gets a daily free tier; once it is used, unpaid calls receive HTTP 402 with a base64 x402 V2 challenge in the PAYMENT-REQUIRED header. Retry with the signed payment in the PAYMENT-SIGNATURE header. " +
+        "By default, unpaid /v1/* calls receive HTTP 402 with a base64 x402 V2 challenge in the PAYMENT-REQUIRED header. Retry with the signed payment in the PAYMENT-SIGNATURE header. " +
+        "An optional free tier of 15 calls/day per IP is opt-in: send the header X-Viper402-Free-Tier: 1 (or true), or add ?free=1 (or ?free=true); once it is used up, those calls also receive HTTP 402. " +
         "Machine-readable catalog: GET /.well-known/x402. MCP server: npx -y viper402-mcp.",
     },
     servers: [{ url: base }],

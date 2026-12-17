@@ -2,7 +2,8 @@
 /**
  * viper402-mcp — MCP server exposing Viper402 tools to AI agents (Claude Code,
  * Cursor, elizaOS, Codex). Pays per call with x402 V2 (exact scheme, Solana USDC)
- * when SOLANA_PRIVATE_KEY is set; otherwise uses the 15/day free tier.
+ * when SOLANA_PRIVATE_KEY is set; otherwise uses the opt-in 15/day free tier
+ * (sends X-Viper402-Free-Tier: 1 on every /v1/* request).
  *
  * Env:
  *   VIPER402_API_URL     API base URL (default https://api.viper402.dev)
@@ -45,7 +46,10 @@ async function makeFetch(): Promise<{ fetch: typeof fetch; payer: string | null 
 }
 
 async function call(f: typeof fetch, path: string, body: unknown, paid: boolean) {
-  const res = await f(API + path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  const headers: Record<string, string> = { "content-type": "application/json" };
+  // No payment wallet configured: opt in to the 15/day free tier (unpaid calls otherwise get HTTP 402).
+  if (!paid) headers["X-Viper402-Free-Tier"] = "1";
+  const res = await f(API + path, { method: "POST", headers, body: JSON.stringify(body) });
   const text = await res.text();
   let json: unknown;
   try { json = JSON.parse(text); } catch { json = { raw: text.slice(0, 500) }; }
@@ -65,7 +69,7 @@ async function main() {
   const paid = payer !== null;
   log("API=" + API + " mode=" + (paid ? "x402-paid payer=" + payer : "free-tier"));
 
-  const server = new McpServer({ name: "viper402", version: "0.1.1" });
+  const server = new McpServer({ name: "viper402", version: "0.1.2" });
 
   server.registerTool("preflight_token", {
     title: "Solana token preflight safety check",
