@@ -1,6 +1,6 @@
 # viper402-mcp
 
-MCP server for the [Viper402](https://viper402.dev) x402 Solana pre-trade safety & safe-swap API. It exposes three tools to AI agents over stdio: `preflight_token`, `batch_preflight_tokens` and `build_safe_swap`.
+MCP server for the [Viper402](https://viper402.dev) x402 Solana pre-trade safety, holder-risk & safe-swap API. It exposes four tools to AI agents over stdio: `preflight_token`, `batch_preflight_tokens`, `holder_risk` and `build_safe_swap`.
 
 - Website: https://viper402.dev
 - Source: https://github.com/viper402dev/viper402
@@ -60,6 +60,7 @@ VIPER402_API_URL = "https://api.viper402.dev"
 | --- | --- | --- |
 | `preflight_token` | $0.01 USDC | Before buying or selling a Solana token, get a SAFE / CAUTION / BLOCK verdict, risk score and flags (mint/freeze authority, Token-2022 extensions, holder concentration, launch bundles), plus live Jupiter price impact, recommended slippage and priority fee. |
 | `batch_preflight_tokens` | $0.04 USDC | Preflight a whole watchlist of 1-10 Solana mints in one call (`POST /v1/batch-preflight`). Returns a full preflight result per mint plus `safeCount` / `cautionCount` / `blockCount` / `errorCount`. A mint that fails comes back as verdict `ERROR` without failing the batch. |
+| `holder_risk` | $0.025 USDC | Top-holder, whale and LP concentration for one mint (`POST /v1/holder-risk`). Resolves the top 20 holders on-chain, labels DEX pools / bonding curves / protocol vaults so they are not counted as whales, and returns top1/5/10/20 concentration (raw and EOA-only), HHI, whale counts, LP share, the top 10 holders and a SAFE / CAUTION / BLOCK verdict. |
 | `build_safe_swap` | $0.015 USDC | Runs the safety gate (refuses BLOCK tokens), builds a Jupiter swap with computed slippage and priority fee, simulates it, and returns an **unsigned** base64 transaction. It never signs or sends swaps. |
 
 ## Environment variables

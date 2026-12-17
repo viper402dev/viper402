@@ -1,9 +1,9 @@
 {
   "name": "viper402-mcp",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "mcpName": "dev.viper402/viper402-mcp",
   "type": "module",
-  "description": "MCP server for the Viper402 x402 Solana pre-trade safety & safe-swap API",
+  "description": "MCP server for the Viper402 x402 Solana pre-trade safety, holder-risk & safe-swap API",
   "bin": {
     "viper402-mcp": "./dist/index.js"
   },
@@ -51,7 +51,9 @@
     "jupiter",
     "ai-agents",
     "claude",
-    "cursor"
+    "cursor",
+    "holder-concentration",
+    "whales"
   ],
   "publishConfig": {
     "access": "public"

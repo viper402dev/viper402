@@ -69,7 +69,7 @@ async function main() {
   const paid = payer !== null;
   log("API=" + API + " mode=" + (paid ? "x402-paid payer=" + payer : "free-tier"));
 
-  const server = new McpServer({ name: "viper402", version: "0.2.0" });
+  const server = new McpServer({ name: "viper402", version: "0.3.0" });
 
   server.registerTool("preflight_token", {
     title: "Solana token preflight safety check",
@@ -92,6 +92,15 @@ async function main() {
     },
     annotations: { readOnlyHint: true, openWorldHint: true },
   }, async (args) => call(f, "/v1/batch-preflight", args, paid));
+
+  server.registerTool("holder_risk", {
+    title: "Solana top-holder, whale & LP concentration risk",
+    description: "Who really holds a Solana token: resolves the top 20 holders on-chain, labels DEX pools / bonding curves / protocol vaults (Raydium, Orca, Meteora, Pump.fun, Jupiter, Kamino...) so they aren't counted as whales, and returns top1/5/10/20 concentration (raw and EOA-only), HHI, whale counts (>2/5/10% of supply), LP share, the top 10 holders and a SAFE/CAUTION/BLOCK verdict with flags. Costs $0.025 USDC per call via x402 (counts as 1 of the 15 free calls/day).",
+    inputSchema: {
+      mint: base58.describe("SPL or Token-2022 mint address"),
+    },
+    annotations: { readOnlyHint: true, openWorldHint: true },
+  }, async (args) => call(f, "/v1/holder-risk", args, paid));
 
   server.registerTool("build_safe_swap", {
     title: "Build a preflight-gated, simulated Jupiter swap",

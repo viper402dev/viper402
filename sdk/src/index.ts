@@ -5,7 +5,7 @@
  */
 
 export const DEFAULT_BASE_URL = "https://api.viper402.dev";
-export const SDK_VERSION = "0.1.0";
+export const SDK_VERSION = "0.2.0";
 
 export type Side = "buy" | "sell";
 export type Verdict = "SAFE" | "CAUTION" | "BLOCK";
@@ -69,6 +69,45 @@ export interface BuildSafeSwapResult {
   slippageBps: number;
   quote: { inAmount: string; outAmount: string; priceImpactPct: number; routeLabels: string[] };
   preflight: PreflightResult[];
+  latencyMs: number;
+}
+export interface HolderRiskHolder {
+  tokenAccount: string;
+  /** Owner wallet / PDA of the token account (null if it couldn't be resolved). */
+  owner: string | null;
+  uiAmount: number;
+  /** Percent of total supply. */
+  pct: number;
+  /** True for recognized DEX pools, protocol vaults, program accounts and PDAs. */
+  isPoolOrProgram: boolean;
+  label: string | null;
+}
+export interface HolderRiskResult {
+  mint: string;
+  verdict: Verdict;
+  riskScore: number;
+  flags: string[];
+  tokenProgram?: "spl-token" | "token-2022";
+  mintAuthority?: string | null;
+  freezeAuthority?: string | null;
+  supply: { raw: string; uiAmount: number; decimals: number };
+  /** Percent of supply. *Eoa* fields exclude recognized LP pools, protocol vaults and program PDAs. */
+  concentration: {
+    top1Pct: number | null;
+    top5Pct: number | null;
+    top10Pct: number | null;
+    top20Pct: number | null;
+    top1EoaPct: number | null;
+    top5EoaPct: number | null;
+    top10EoaPct: number | null;
+    /** Herfindahl-Hirschman index of the top-20 EOA holders (0-10000). */
+    hhiEoa: number | null;
+  };
+  whales: { eoaOver2Pct: number; eoaOver5Pct: number; eoaOver10Pct: number };
+  lp: { detectedInTop20: number; totalLpPct: number; accounts: { tokenAccount: string; owner: string | null; label: string; pct: number }[] };
+  topHolders: HolderRiskHolder[];
+  holdersAnalyzed?: number;
+  cached: boolean;
   latencyMs: number;
 }
 export interface HealthResult { status: string; service?: string; version?: string; network?: string; paywall?: string; [k: string]: unknown; }
@@ -158,6 +197,16 @@ export class Viper402Client {
     if (mints.length < 1 || mints.length > 10) throw new RangeError("mints must contain 1-10 unique addresses");
     mints.forEach((m, i) => assertMint(m, "mints[" + i + "]"));
     return this.post<BatchPreflightResult>("/v1/batch-preflight", { mints, amountSol: params.amountSol, side: params.side });
+  }
+
+  /**
+   * Top-holder, whale and LP concentration risk for one mint ($0.025 USDC, or free tier).
+   * Accepts the mint string or { mint }.
+   */
+  holderRisk(mint: string | { mint: string }): Promise<HolderRiskResult> {
+    const m = typeof mint === "string" ? mint : mint?.mint;
+    assertMint(m, "mint");
+    return this.post<HolderRiskResult>("/v1/holder-risk", { mint: m.trim() });
   }
 
   /** Build an unsigned, simulated Jupiter swap that passed the safety gate ($0.015 USDC, or free tier). */

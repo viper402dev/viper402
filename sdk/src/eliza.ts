@@ -1,4 +1,4 @@
-import type { Viper402Client, PreflightResult, BatchPreflightResult, Side } from "./index.js";
+import type { HolderRiskResult, Viper402Client, PreflightResult, BatchPreflightResult, Side } from "./index.js";
 
 /** Minimal structural types compatible with ElizaOS (@elizaos/core) Plugin / Action, so no peer dependency is needed. */
 export interface ElizaMemoryLike { content?: { text?: string; [k: string]: unknown }; [k: string]: unknown; }
@@ -43,7 +43,7 @@ async function fail(callback: ElizaCallback | undefined, e: unknown, action: str
   return { success: false, text: "Viper402 error: " + error, error };
 }
 
-/** ElizaOS plugin with VIPER402_PREFLIGHT, VIPER402_BATCH_PREFLIGHT and VIPER402_BUILD_SAFE_SWAP actions. */
+/** ElizaOS plugin with VIPER402_PREFLIGHT, VIPER402_BATCH_PREFLIGHT, VIPER402_HOLDER_RISK and VIPER402_BUILD_SAFE_SWAP actions. */
 export function createViper402ElizaPlugin(client: Viper402Client): ElizaPlugin {
   const preflight: ElizaAction = {
     name: "VIPER402_PREFLIGHT",
@@ -61,6 +61,26 @@ export function createViper402ElizaPlugin(client: Viper402Client): ElizaPlugin {
     examples: [[
       { name: "{{user1}}", content: { text: "Is JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN safe to buy?" } },
       { name: "{{agent}}", content: { text: "Running a Viper402 preflight on that mint.", actions: ["VIPER402_PREFLIGHT"] } },
+    ]],
+  };
+  const holders: ElizaAction = {
+    name: "VIPER402_HOLDER_RISK",
+    similes: ["CHECK_HOLDERS", "WHALE_CHECK", "HOLDER_CONCENTRATION", "TOP_HOLDERS"],
+    description: "Check a Solana token's top-holder, whale and LP concentration (DEX pools excluded) with a SAFE / CAUTION / BLOCK verdict.",
+    validate: async (_r, message, _s) => mintsIn(message).length >= 1,
+    handler: async (_r, message, _s, options, callback) => {
+      try {
+        const [mint] = mintsIn(message, options);
+        if (!mint) return fail(callback, new Error("no Solana mint address found in the message"), "VIPER402_HOLDER_RISK");
+        const r: HolderRiskResult = await client.holderRisk(mint);
+        const c = r.concentration;
+        const text = short(r.mint) + ": " + r.verdict + " (holder risk " + r.riskScore + "/100) - top10 EOA " + (c.top10EoaPct ?? "n/a") + "%, top1 EOA " + (c.top1EoaPct ?? "n/a") + "%, LP " + r.lp.totalLpPct + "%, whales >5%: " + r.whales.eoaOver5Pct + (r.flags.length ? " - " + r.flags.slice(0, 5).join(", ") : "");
+        return respond(callback, text, r, "VIPER402_HOLDER_RISK");
+      } catch (e) { return fail(callback, e, "VIPER402_HOLDER_RISK"); }
+    },
+    examples: [[
+      { name: "{{user1}}", content: { text: "Who holds DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263? Any whales?" } },
+      { name: "{{agent}}", content: { text: "Checking holder concentration with Viper402.", actions: ["VIPER402_HOLDER_RISK"] } },
     ]],
   };
   const batch: ElizaAction = {
@@ -111,7 +131,7 @@ export function createViper402ElizaPlugin(client: Viper402Client): ElizaPlugin {
   return {
     name: "viper402",
     description: "Viper402 pre-trade token safety (SAFE / CAUTION / BLOCK) and safety-gated Jupiter swap building for Solana agents, paid per call in USDC over x402.",
-    actions: [preflight, batch, swap],
+    actions: [preflight, batch, holders, swap],
     providers: [],
     evaluators: [],
   };

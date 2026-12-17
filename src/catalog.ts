@@ -157,6 +157,94 @@ export const batchExample = {
   latencyMs: 410,
 };
 
+export const holderRiskInputSchema = {
+  type: "object",
+  required: ["mint"],
+  properties: {
+    mint: { type: "string", description: "SPL or Token-2022 mint address (base58)" },
+  },
+  additionalProperties: false,
+} as const;
+
+const pctOrNull = { type: ["number", "null"] } as const;
+export const holderRiskOutputSchema = {
+  type: "object",
+  required: ["mint", "verdict", "riskScore", "flags", "supply", "concentration", "whales", "lp", "topHolders", "cached", "latencyMs"],
+  properties: {
+    mint: { type: "string" },
+    verdict: { type: "string", enum: ["SAFE", "CAUTION", "BLOCK"] },
+    riskScore: { type: "integer", minimum: 0, maximum: 100 },
+    flags: { type: "array", items: { type: "string" } },
+    tokenProgram: { type: "string", enum: ["spl-token", "token-2022"] },
+    mintAuthority: { type: ["string", "null"] },
+    freezeAuthority: { type: ["string", "null"] },
+    supply: {
+      type: "object",
+      properties: { raw: { type: "string" }, uiAmount: { type: "number" }, decimals: { type: "integer" } },
+    },
+    concentration: {
+      type: "object",
+      description: "Percent of total supply. *Eoa* fields exclude recognized LP pools, protocol vaults and program PDAs.",
+      properties: {
+        top1Pct: pctOrNull, top5Pct: pctOrNull, top10Pct: pctOrNull, top20Pct: pctOrNull,
+        top1EoaPct: pctOrNull, top5EoaPct: pctOrNull, top10EoaPct: pctOrNull,
+        hhiEoa: { type: ["integer", "null"], description: "Herfindahl-Hirschman index of top-20 EOA holders (0-10000)" },
+      },
+    },
+    whales: {
+      type: "object",
+      properties: { eoaOver2Pct: { type: "integer" }, eoaOver5Pct: { type: "integer" }, eoaOver10Pct: { type: "integer" } },
+    },
+    lp: {
+      type: "object",
+      properties: {
+        detectedInTop20: { type: "integer" },
+        totalLpPct: { type: "number" },
+        accounts: {
+          type: "array",
+          items: { type: "object", properties: { tokenAccount: { type: "string" }, owner: { type: ["string", "null"] }, label: { type: "string" }, pct: { type: "number" } } },
+        },
+      },
+    },
+    topHolders: {
+      type: "array",
+      maxItems: 10,
+      items: {
+        type: "object",
+        properties: {
+          tokenAccount: { type: "string" },
+          owner: { type: ["string", "null"] },
+          uiAmount: { type: "number" },
+          pct: { type: "number" },
+          isPoolOrProgram: { type: "boolean" },
+          label: { type: ["string", "null"] },
+        },
+      },
+    },
+    holdersAnalyzed: { type: "integer" },
+    cached: { type: "boolean" },
+    latencyMs: { type: "integer" },
+  },
+} as const;
+
+export const holderRiskExample = {
+  mint: "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
+  verdict: "SAFE",
+  riskScore: 10,
+  flags: ["ELEVATED_TOP10_EOA_CONCENTRATION", "LP_DETECTED"],
+  tokenProgram: "spl-token",
+  mintAuthority: null,
+  freezeAuthority: null,
+  supply: { raw: "6999216050475844", uiAmount: 6999216050.475844, decimals: 6 },
+  concentration: { top1Pct: 9.8, top5Pct: 31.2, top10Pct: 41.5, top20Pct: 52.3, top1EoaPct: 9.8, top5EoaPct: 28.4, top10EoaPct: 36.9, hhiEoa: 260 },
+  whales: { eoaOver2Pct: 6, eoaOver5Pct: 2, eoaOver10Pct: 0 },
+  lp: { detectedInTop20: 2, totalLpPct: 3.1, accounts: [{ tokenAccount: "<vault>", owner: "<pool>", label: "Meteora DLMM", pct: 2.2 }] },
+  topHolders: [{ tokenAccount: "<token account>", owner: "<wallet>", uiAmount: 686000000, pct: 9.8, isPoolOrProgram: false, label: null }],
+  holdersAnalyzed: 20,
+  cached: false,
+  latencyMs: 420,
+};
+
 export function discoveryDocument(config: Config) {
   const base = config.publicBaseUrl;
   const endpoints = [
@@ -177,6 +265,15 @@ export function discoveryDocument(config: Config) {
       inputSchema: batchInputSchema,
       outputSchema: batchOutputSchema,
       example: { input: { mints: batchExample.results.map((r) => r.mint), amountSol: 1, side: "buy" }, output: batchExample },
+    },
+    {
+      resource: base + "/v1/holder-risk",
+      method: "POST",
+      description: "Top-holder, whale and LP concentration for a Solana mint: resolves the top 20 token-account owners on-chain, separates DEX pools / protocol vaults / PDAs from EOAs, and returns top1/5/10/20 concentration (raw and EOA-only), HHI, whale counts, LP %, top 10 holders and a SAFE/CAUTION/BLOCK verdict.",
+      price: config.priceUsd.holderRisk,
+      inputSchema: holderRiskInputSchema,
+      outputSchema: holderRiskOutputSchema,
+      example: { input: { mint: holderRiskExample.mint }, output: holderRiskExample },
     },
     {
       resource: base + "/v1/build-safe-swap",
@@ -272,6 +369,7 @@ export function openApiDocument(config: Config) {
       "x-guidance":
         "POST /v1/preflight with a JSON body {\"mint\":\"<SPL or Token-2022 mint>\"} to get a SAFE/CAUTION/BLOCK verdict, risk score, flags, and recommended slippage and priority fee ($0.01 USDC). " +
         "POST /v1/batch-preflight with {\"mints\":[\"<mint>\", ...]} (1 to 10 mints) to preflight a whole watchlist in one call and get per-mint verdicts plus SAFE/CAUTION/BLOCK/ERROR counts ($0.04 USDC). " +
+        "POST /v1/holder-risk with {\"mint\":\"<mint>\"} to get top-holder, whale and LP concentration (raw and excluding DEX pools / protocol vaults), top 10 holders with labels, and a SAFE/CAUTION/BLOCK verdict ($0.025 USDC). " +
         "POST /v1/build-safe-swap with {\"userPublicKey\",\"inputMint\",\"outputMint\",\"amountLamports\"} to get a preflight-gated, simulated unsigned Jupiter swap transaction ($0.015 USDC). " +
         "By default, unpaid /v1/* calls receive HTTP 402 with a base64 x402 V2 challenge in the PAYMENT-REQUIRED header. Retry with the signed payment in the PAYMENT-SIGNATURE header. " +
         "An optional free tier of 15 calls/day per IP is opt-in: send the header X-Viper402-Free-Tier: 1 (or true), or add ?free=1 (or ?free=true); once it is used up, those calls also receive HTTP 402. " +
@@ -300,6 +398,15 @@ export function openApiDocument(config: Config) {
         batchInputSchema,
         batchOutputSchema,
         batchExample,
+      ),
+      "/v1/holder-risk": paid(
+        "holder_risk",
+        "Solana top-holder, whale & LP concentration risk",
+        "Resolves the top 20 token-account owners on-chain, labels DEX pools / protocol vaults / program PDAs, and returns raw and EOA-only top1/5/10/20 concentration, HHI, whale counts, LP %, top 10 holders and a SAFE/CAUTION/BLOCK verdict.",
+        config.priceUsd.holderRisk,
+        holderRiskInputSchema,
+        holderRiskOutputSchema,
+        holderRiskExample,
       ),
       "/v1/build-safe-swap": paid(
         "build_safe_swap",

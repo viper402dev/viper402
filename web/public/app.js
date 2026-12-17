@@ -410,4 +410,141 @@
     };
     bForm.addEventListener("submit", function (e) { e.preventDefault(); runBatch(); });
   }
+  // ---- holder risk tester ----
+  var hForm = document.getElementById("hr-form");
+  if (hForm) {
+    var hMint = document.getElementById("hr-mint");
+    var hRun = document.getElementById("hr-run");
+    var hChips = Array.prototype.slice.call(document.querySelectorAll("#hr-form .chip"));
+    var hEmpty = document.getElementById("hr-empty");
+    var hBody = document.getElementById("hr-body");
+    var hErr = document.getElementById("hr-error");
+    var hInflight = null;
+    var H_BAD = /SINGLE_EOA|EXTREME|ZERO_SUPPLY|MINT_AUTHORITY_ACTIVE|FREEZE_AUTHORITY_ACTIVE|MISMATCH/;
+    var H_WARN = /HIGH|ELEVATED|NO_RECOGNIZED|PDA|MULTIPLE|PARTIAL/;
+    var H_GOOD = /LP_DETECTED|VERIFIED|NATIVE_SOL|ISSUER/;
+    var hFlagClass = function (f) { return H_BAD.test(f) ? "bad" : H_WARN.test(f) ? "warn" : H_GOOD.test(f) ? "good" : ""; };
+    var short = function (a) { return a && a.length > 12 ? a.slice(0, 4) + "…" + a.slice(-4) : (a || "—"); };
+    var fmtAmt = function (n) {
+      if (typeof n !== "number" || !isFinite(n)) return "—";
+      var abs = Math.abs(n);
+      if (abs >= 1e12) return (n / 1e12).toFixed(2) + "T";
+      if (abs >= 1e9) return (n / 1e9).toFixed(2) + "B";
+      if (abs >= 1e6) return (n / 1e6).toFixed(2) + "M";
+      if (abs >= 1e3) return (n / 1e3).toFixed(1) + "K";
+      return String(Math.round(n * 100) / 100);
+    };
+    var hSyncChips = function () {
+      var v = hMint.value.trim();
+      hChips.forEach(function (c) { c.setAttribute("aria-pressed", c.getAttribute("data-mint") === v ? "true" : "false"); });
+    };
+    var hShowError = function (msg) {
+      hEmpty.hidden = true; hBody.hidden = true; hErr.hidden = false;
+      hErr.textContent = "";
+      var p = document.createElement("p");
+      p.textContent = msg;
+      hErr.appendChild(p);
+    };
+    var hRender = function (d, roundTripMs, headers) {
+      hEmpty.hidden = true; hErr.hidden = true; hBody.hidden = false;
+      var v = $("hr-verdict");
+      v.textContent = d.verdict || "—";
+      v.className = "verdict " + (d.verdict || "");
+      var score = Math.max(0, Math.min(100, Number(d.riskScore) || 0));
+      $("hr-score-num").textContent = String(score);
+      $("hr-score-bar").style.width = score + "%";
+      $("hr-score-meter").setAttribute("aria-valuenow", String(score));
+      var rem = headers && headers.get ? headers.get("X-RateLimit-Remaining") : null;
+      $("hr-latency").textContent = (typeof d.latencyMs === "number" ? d.latencyMs + " ms server" : "") +
+        (d.cached ? " · cached" : "") + " · " + Math.round(roundTripMs) + " ms round trip" + (rem !== null ? " · " + rem + " free calls left" : "");
+      var c = d.concentration || {};
+      var w = d.whales || {};
+      var lp = d.lp || {};
+      $("hr-top10eoa").textContent = fmtPct(c.top10EoaPct);
+      $("hr-top15").textContent = fmtPct(c.top1EoaPct) + " / " + fmtPct(c.top5EoaPct);
+      $("hr-raw").textContent = fmtPct(c.top10Pct) + " / " + fmtPct(c.top20Pct);
+      $("hr-lp").textContent = (typeof lp.totalLpPct === "number" ? fmtPct(lp.totalLpPct) : "n/a") + " · " + (lp.detectedInTop20 || 0) + " pool" + (lp.detectedInTop20 === 1 ? "" : "s");
+      $("hr-whales").textContent = (w.eoaOver2Pct || 0) + " / " + (w.eoaOver5Pct || 0) + " / " + (w.eoaOver10Pct || 0);
+      $("hr-hhi").textContent = typeof c.hhiEoa === "number" ? String(c.hhiEoa) : "n/a";
+      fillList($("hr-flags"), d.flags, hFlagClass);
+      var tb = $("hr-rows");
+      tb.textContent = "";
+      (d.topHolders || []).forEach(function (h, i) {
+        var tr = document.createElement("tr");
+        var td = function (text, cls, title) {
+          var el = document.createElement("td");
+          el.textContent = text;
+          if (cls) el.className = cls;
+          if (title) el.title = title;
+          tr.appendChild(el);
+          return el;
+        };
+        td(String(i + 1), "num");
+        var o = td("", "", h.owner || "");
+        var code = document.createElement("code");
+        code.textContent = short(h.owner);
+        o.appendChild(code);
+        var type = td("", "");
+        var pill = document.createElement("span");
+        pill.className = "hr-pill " + (h.isPoolOrProgram ? "hr-pool" : "hr-eoa");
+        pill.textContent = h.isPoolOrProgram ? (h.label || "Program") : "Wallet (EOA)";
+        type.appendChild(pill);
+        td(fmtPct(h.pct), "num");
+        td(fmtAmt(h.uiAmount), "num");
+        tb.appendChild(tr);
+      });
+      if (!d.topHolders || !d.topHolders.length) {
+        var tr0 = document.createElement("tr");
+        var td0 = document.createElement("td");
+        td0.colSpan = 5; td0.textContent = "No holders returned.";
+        tr0.appendChild(td0); tb.appendChild(tr0);
+      }
+      $("hr-mint-out").textContent = d.mint || "";
+      $("hr-raw-json").textContent = JSON.stringify(d, null, 2);
+    };
+    var runHolders = function () {
+      var mint = hMint.value.trim();
+      if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(mint)) { hShowError("Enter a valid base58 Solana mint address."); return; }
+      if (hInflight) hInflight.abort();
+      hInflight = typeof AbortController !== "undefined" ? new AbortController() : null;
+      hRun.disabled = true;
+      hRun.textContent = "Scanning…";
+      var t0 = performance.now();
+      fetch(API + "/v1/holder-risk", {
+        method: "POST",
+        headers: { "content-type": "application/json", "X-Viper402-Free-Tier": "1" },
+        body: JSON.stringify({ mint: mint }),
+        signal: hInflight ? hInflight.signal : undefined
+      })
+        .then(function (r) {
+          return r.text().then(function (txt) {
+            var data = null;
+            try { data = txt ? JSON.parse(txt) : null; } catch (e) {}
+            return { status: r.status, data: data, headers: r.headers, ms: performance.now() - t0 };
+          });
+        })
+        .then(function (res) {
+          if (res.status === 200 && res.data && res.data.verdict) { hRender(res.data, res.ms, res.headers); return; }
+          if (res.status === 402 || res.status === 429) {
+            hShowError("The free tier for your IP is used up for today (15 calls/day, resets 00:00 UTC). Paid holder-risk calls cost $0.025 USDC via x402 V2.");
+            return;
+          }
+          var d = res.data || {};
+          var detail = d.message || (d.issues && d.issues.map(function (i) { return i.path + ": " + i.message; }).join("; ")) || d.error || "";
+          hShowError("Holder risk scan failed (HTTP " + res.status + ")" + (detail ? ": " + detail : "") + ".");
+        })
+        .catch(function (e) {
+          if (e && e.name === "AbortError") return;
+          hShowError("Could not reach api.viper402.dev from your browser. Check your connection and try again.");
+        })
+        .then(function () { hRun.disabled = false; hRun.textContent = "Run Holder Risk"; });
+    };
+    hChips.forEach(function (c) {
+      c.addEventListener("click", function () { hMint.value = c.getAttribute("data-mint"); hSyncChips(); runHolders(); });
+    });
+    hMint.addEventListener("input", hSyncChips);
+    hSyncChips();
+    hForm.addEventListener("submit", function (e) { e.preventDefault(); runHolders(); });
+    if (location.hash === "#holder-risk" || location.hash === "#holders") { var ht = document.getElementById("tab-holders"); if (ht) selectTab(ht, false); }
+  }
 })();

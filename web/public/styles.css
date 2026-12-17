@@ -290,3 +290,13 @@ pre code{font-size:inherit;color:inherit}
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 @media (max-width:860px){.sdk{grid-template-columns:1fr}}
 @media (max-width:640px){.summary{grid-template-columns:repeat(2,minmax(0,1fr))}.fields-batch{grid-template-columns:1fr 1fr}.fields-batch .run{grid-column:1/-1}.tab code{display:none}}
+/* holder risk tester */
+.fields-hr{grid-template-columns:minmax(0,1fr) auto}
+.hr-table th:nth-child(2),.hr-table th:nth-child(3){text-align:left}
+.hr-table td code{font-family:var(--mono);font-size:.8rem;background:none;padding:0}
+.hr-pill{display:inline-block;font-family:var(--mono);font-size:.72rem;padding:3px 8px;border-radius:7px;border:1px solid var(--line);white-space:nowrap}
+.hr-pool{color:#C9A6FF;border-color:rgba(153,69,255,.45);background:rgba(153,69,255,.08)}
+.hr-eoa{color:#CBD5E1;background:rgba(255,255,255,.03)}
+.hr-holders{margin-top:20px}
+.hr-holders .bt-table-wrap{margin-top:10px}
+@media (max-width:640px){.fields-hr{grid-template-columns:1fr}}

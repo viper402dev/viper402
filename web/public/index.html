@@ -83,7 +83,8 @@
           "Jupiter quote price impact and recommended slippage",
           "Pre-simulated unsigned Jupiter swap transactions",
           "x402 V2 pay-per-call in USDC on Solana, no API keys",
-          "MCP server with preflight_token, batch_preflight_tokens and build_safe_swap tools"
+          "Top-holder, whale and LP concentration risk with DEX pools and protocol vaults excluded",
+          "MCP server with preflight_token, batch_preflight_tokens, holder_risk and build_safe_swap tools"
         ],
         "offers": [
           {
@@ -102,6 +103,15 @@
             "price": "0.04",
             "priceCurrency": "USD",
             "url": "https://api.viper402.dev/v1/batch-preflight",
+            "availability": "https://schema.org/InStock"
+          },
+          {
+            "@type": "Offer",
+            "name": "POST /v1/holder-risk",
+            "description": "Top-holder, whale and LP concentration risk for a Solana mint",
+            "price": "0.025",
+            "priceCurrency": "USD",
+            "url": "https://api.viper402.dev/v1/holder-risk",
             "availability": "https://schema.org/InStock"
           },
           {
@@ -157,7 +167,7 @@
           {
             "@type": "Question",
             "name": "How do I connect Viper402 to Claude, Cursor, elizaOS or Solana Agent Kit?",
-            "acceptedAnswer": { "@type": "Answer", "text": "Use the viper402-mcp MCP server, which exposes the preflight_token, batch_preflight_tokens and build_safe_swap tools over stdio and can be configured in any MCP client. Agents that speak HTTP can call the REST endpoints directly and handle x402 payments with @x402/fetch and @x402/svm." }
+            "acceptedAnswer": { "@type": "Answer", "text": "Use the viper402-mcp MCP server, which exposes the preflight_token, batch_preflight_tokens, holder_risk and build_safe_swap tools over stdio and can be configured in any MCP client. Agents that speak HTTP can call the REST endpoints directly and handle x402 payments with @x402/fetch and @x402/svm." }
           }
         ]
       }
@@ -193,7 +203,7 @@
       <span class="sb-sep" aria-hidden="true"></span>
       <span class="sb-item" title="Round-trip latency from your browser to the Cloudflare edge (GET /health)"><span class="sb-label">Latency</span> <b id="sb-latency">— ms</b></span>
       <span class="sb-sep" aria-hidden="true"></span>
-      <span class="sb-item sb-endpoints"><b>3</b> paid endpoints <span class="sb-muted">(x402 V2 · Solana USDC)</span></span>
+      <span class="sb-item sb-endpoints"><b>4</b> paid endpoints <span class="sb-muted">(x402 V2 · Solana USDC)</span></span>
       <a class="sb-link" href="https://api.viper402.dev/health" target="_blank" rel="noopener">api.viper402.dev/health <span aria-hidden="true">↗</span></a>
     </div>
   </div>
@@ -225,12 +235,13 @@
         <div class="section-head">
           <p class="kicker">Live Tester</p>
           <h2 id="tester-title">Run a real mainnet preflight</h2>
-          <p>This calls <code>POST https://api.viper402.dev/v1/preflight</code> or <code>/v1/batch-preflight</code> straight from your browser using the free tier. Check one mint, or scan a watchlist of up to 10 in one call.</p>
+          <p>This calls <code>POST https://api.viper402.dev/v1/preflight</code>, <code>/v1/batch-preflight</code> or <code>/v1/holder-risk</code> straight from your browser using the free tier. Check one mint, scan a watchlist of up to 10 in one call, or break down who actually holds a token.</p>
         </div>
 
         <div class="tabs" role="tablist" aria-label="Tester mode">
           <button type="button" class="tab" role="tab" id="tab-single" aria-controls="panel-single" aria-selected="true">Single Mint <code>/v1/preflight</code></button>
           <button type="button" class="tab" role="tab" id="tab-batch" aria-controls="panel-batch" aria-selected="false" tabindex="-1">Batch Scan <code>/v1/batch-preflight</code></button>
+          <button type="button" class="tab" role="tab" id="tab-holders" aria-controls="panel-holders" aria-selected="false" tabindex="-1">Holder Risk <code>/v1/holder-risk</code></button>
         </div>
 
         <div class="tester" id="panel-single" role="tabpanel" aria-labelledby="tab-single">
@@ -355,6 +366,66 @@ JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN</textarea>
             <div class="result-error" id="bt-error" hidden></div>
           </div>
         </div>
+        <div class="tester" id="panel-holders" role="tabpanel" aria-labelledby="tab-holders" hidden>
+          <form class="tester-form" id="hr-form" novalidate>
+            <div class="quick" role="group" aria-label="Holder risk quick picks">
+              <button type="button" class="chip" data-mint="DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263">BONK</button>
+              <button type="button" class="chip" data-mint="JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN">JUP</button>
+              <button type="button" class="chip" data-mint="mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So">mSOL <small>LST</small></button>
+              <button type="button" class="chip" data-mint="EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v">USDC</button>
+            </div>
+            <div class="fields fields-hr">
+              <div class="field field-mint">
+                <label for="hr-mint">Token mint address</label>
+                <input id="hr-mint" name="mint" type="text" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="e.g. DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263" value="DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263" required>
+              </div>
+              <button class="btn btn-primary run" id="hr-run" type="submit">Run Holder Risk</button>
+            </div>
+          </form>
+
+          <div class="result" id="hr-result" aria-live="polite">
+            <div class="result-empty" id="hr-empty">
+              <p>Holder results show up here: verdict, top-holder concentration (raw and excluding DEX pools &amp; protocol vaults), whales, LP share and the top 10 holders.</p>
+            </div>
+            <div class="result-body" id="hr-body" hidden>
+              <div class="result-top">
+                <span class="verdict" id="hr-verdict">—</span>
+                <div class="score">
+                  <div class="score-label"><span>Risk score</span><b id="hr-score-num">0</b><span>/ 100</span></div>
+                  <div class="bar" role="meter" aria-label="Holder risk score" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="hr-score-meter"><i id="hr-score-bar"></i></div>
+                </div>
+                <div class="latency" id="hr-latency"></div>
+              </div>
+              <dl class="metrics">
+                <div><dt>Top-10 EOA (excl. pools)</dt><dd id="hr-top10eoa">—</dd></div>
+                <div><dt>Top-1 / Top-5 EOA</dt><dd id="hr-top15">—</dd></div>
+                <div><dt>Top-10 raw / Top-20 raw</dt><dd id="hr-raw">—</dd></div>
+                <div><dt>LP in top 20</dt><dd id="hr-lp">—</dd></div>
+                <div><dt>Whales &gt;2% / &gt;5% / &gt;10%</dt><dd id="hr-whales">—</dd></div>
+                <div><dt>HHI (EOA)</dt><dd id="hr-hhi">—</dd></div>
+              </dl>
+              <div class="flags-wrap">
+                <h3>Flags</h3>
+                <ul class="flags" id="hr-flags"></ul>
+              </div>
+              <details class="raw hr-holders" open>
+                <summary>Top 10 holders</summary>
+                <div class="bt-table-wrap">
+                  <table class="bt-table hr-table">
+                    <thead><tr><th scope="col">#</th><th scope="col">Owner</th><th scope="col">Type</th><th scope="col">% supply</th><th scope="col">Amount</th></tr></thead>
+                    <tbody id="hr-rows"></tbody>
+                  </table>
+                </div>
+              </details>
+              <p class="mint-line"><span>Mint</span> <code id="hr-mint-out"></code></p>
+              <details class="raw">
+                <summary>Show raw JSON</summary>
+                <pre><code id="hr-raw-json"></code></pre>
+              </details>
+            </div>
+            <div class="result-error" id="hr-error" hidden></div>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -362,7 +433,7 @@ JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN</textarea>
       <div class="wrap">
         <div class="section-head">
           <p class="kicker">Endpoints</p>
-          <h2 id="endpoints-title">Three calls between your agent and a bad trade</h2>
+          <h2 id="endpoints-title">Four calls between your agent and a bad trade</h2>
           <p>Base URL <code>https://api.viper402.dev</code>. All paid endpoints accept JSON and answer with JSON.</p>
         </div>
 
@@ -411,7 +482,29 @@ JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN</textarea>
             </div>
           </article>
 
-          <article class="card card-wide">
+          <article class="card">
+            <div class="card-head">
+              <h3><span class="method">POST</span> /v1/holder-risk</h3>
+              <p class="price"><b>$0.025</b> USDC <span>/ call</span></p>
+            </div>
+            <p>Who really holds the token: top-holder, whale and LP concentration for one mint.</p>
+            <ul class="ticks">
+              <li>Top 20 token accounts resolved to their owner wallets on-chain</li>
+              <li>DEX pools, bonding curves &amp; protocol vaults labeled (Raydium, Orca, Meteora, Pump.fun, Jupiter, Kamino…)</li>
+              <li>Top 1 / 5 / 10 / 20 concentration, raw and EOA-only, plus HHI</li>
+              <li>Whale counts over 2%, 5% and 10% of supply; LP share of supply</li>
+              <li>Top 10 holders with labels and a SAFE / CAUTION / BLOCK verdict</li>
+              <li>3 batched RPC round trips, 15-second edge cache</li>
+            </ul>
+            <div class="code">
+              <div class="code-bar"><span>curl</span><button type="button" class="copy" data-copy="curl-holders">Copy</button></div>
+              <pre><code id="curl-holders">curl -s -X POST https://api.viper402.dev/v1/holder-risk \
+  -H 'content-type: application/json' \
+  -d '{"mint":"DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263"}'</code></pre>
+            </div>
+          </article>
+
+          <article class="card card-alt">
             <div class="card-head">
               <h3><span class="method">POST</span> /v1/build-safe-swap</h3>
               <p class="price"><b>$0.015</b> USDC <span>/ call</span></p>
@@ -452,7 +545,7 @@ JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN</textarea>
         <div class="section-head">
           <p class="kicker">MCP Server</p>
           <h2 id="mcp-title">Plug Viper402 into your agent stack</h2>
-          <p><code>viper402-mcp</code> is a stdio MCP server with three tools: <code>preflight_token</code> ($0.01), <code>batch_preflight_tokens</code> ($0.04, up to 10 mints) and <code>build_safe_swap</code> ($0.015). It works with Claude Code, Cursor, and any MCP-compatible host such as elizaOS or a Solana Agent Kit agent. Without <code>SOLANA_PRIVATE_KEY</code> it opts in to the free tier automatically.</p>
+          <p><code>viper402-mcp</code> is a stdio MCP server with four tools: <code>preflight_token</code> ($0.01), <code>batch_preflight_tokens</code> ($0.04, up to 10 mints), <code>holder_risk</code> ($0.025) and <code>build_safe_swap</code> ($0.015). It works with Claude Code, Cursor, and any MCP-compatible host such as elizaOS or a Solana Agent Kit agent. Without <code>SOLANA_PRIVATE_KEY</code> it opts in to the free tier automatically.</p>
         </div>
 
         <div class="grid-2 grid-quick">
@@ -513,7 +606,7 @@ console.log(await res.json());</code></pre>
         <div class="sdk" id="sdk">
           <div class="sdk-copy">
             <h3>TypeScript SDK: <code>viper402-sdk</code></h3>
-            <p>Zero-dependency client with <code>preflight</code>, <code>batchPreflight</code>, <code>buildSafeSwap</code> and <code>health</code>. Pass an <code>@x402/fetch</code> payment wrapper for automatic USDC payments, and plug in the ready-made Solana Agent Kit / Vercel AI SDK / LangChain tools (<code>viper402-sdk/tools</code>) or the ElizaOS plugin (<code>viper402-sdk/eliza</code>). <a href="https://www.npmjs.com/package/viper402-sdk" target="_blank" rel="noopener">View on npm</a>.</p>
+            <p>Zero-dependency client with <code>preflight</code>, <code>batchPreflight</code>, <code>holderRisk</code>, <code>buildSafeSwap</code> and <code>health</code>. Pass an <code>@x402/fetch</code> payment wrapper for automatic USDC payments, and plug in the ready-made Solana Agent Kit / Vercel AI SDK / LangChain tools (<code>viper402-sdk/tools</code>) or the ElizaOS plugin (<code>viper402-sdk/eliza</code>). <a href="https://www.npmjs.com/package/viper402-sdk" target="_blank" rel="noopener">View on npm</a>.</p>
             <div class="code">
               <div class="code-bar"><span>install</span><button type="button" class="copy" data-copy="sdk-install">Copy</button></div>
               <pre><code id="sdk-install">npm i viper402-sdk</code></pre>
@@ -532,7 +625,8 @@ const one = await viper.preflight({ mint: "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZ
 const many = await viper.batchPreflight({
   mints: ["So11111111111111111111111111111111111111112", "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263"],
 });
-console.log(one.verdict, many.safeCount, many.blockCount);
+const holders = await viper.holderRisk("DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263");
+console.log(one.verdict, many.safeCount, holders.concentration.top10EoaPct);
 
 const tools = createViper402Tools(viper);         // Solana Agent Kit / AI SDK / LangChain
 const plugin = createViper402ElizaPlugin(viper);  // ElizaOS</code></pre>

@@ -44,6 +44,18 @@ Output fields: count, safeCount, cautionCount, blockCount, errorCount, amountSol
 Example:
 curl -s -X POST https://api.viper402.dev/v1/batch-preflight -H 'content-type: application/json' -d '{"mints":["JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN","DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263"]}'
 
+### POST /v1/holder-risk — $0.025 USDC per call
+Top-holder, whale and LP concentration for one mint. Resolves the top 20 token accounts to their owner wallets on-chain (3 batched RPC round trips), labels DEX pools / bonding curves / protocol vaults (Raydium, Orca, Meteora, Pump.fun, PumpSwap, Jupiter, Kamino, Marinade, Sanctum, Wormhole, ...) and unrecognized PDAs, and scores only EOA (wallet) concentration so pools aren't treated as whales. 15-second edge cache.
+
+Input (application/json):
+- mint (string, required): SPL or Token-2022 mint address (base58); HTTP 400 if missing / invalid / not a mint
+
+Output fields: mint, verdict, riskScore, flags[], tokenProgram, mintAuthority, freezeAuthority, supply{raw, uiAmount, decimals}, concentration{top1Pct, top5Pct, top10Pct, top20Pct, top1EoaPct, top5EoaPct, top10EoaPct, hhiEoa}, whales{eoaOver2Pct, eoaOver5Pct, eoaOver10Pct}, lp{detectedInTop20, totalLpPct, accounts[]}, topHolders[]{tokenAccount, owner, uiAmount, pct, isPoolOrProgram, label}, holdersAnalyzed, cached, latencyMs
+Flags include SINGLE_EOA_OVER_50PCT, SINGLE_EOA_OVER_25PCT, SINGLE_EOA_OVER_10PCT, EXTREME_TOP5_EOA_CONCENTRATION, HIGH_TOP10_EOA_CONCENTRATION, ELEVATED_TOP10_EOA_CONCENTRATION, MULTIPLE_WHALES_OVER_5PCT, LARGE_UNRECOGNIZED_PDA_HOLDER, HIGH_UNRECOGNIZED_PDA_CONCENTRATION, NO_RECOGNIZED_LP_IN_TOP20, LP_DETECTED, MINT_AUTHORITY_ACTIVE, FREEZE_AUTHORITY_ACTIVE, ZERO_SUPPLY, NATIVE_SOL_MINT, VERIFIED_LST_MINT, ISSUER_STABLECOIN.
+
+Example:
+curl -s -X POST https://api.viper402.dev/v1/holder-risk -H 'content-type: application/json' -d '{"mint":"DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263"}'
+
 ### POST /v1/build-safe-swap — $0.015 USDC per call
 Runs the preflight gate (rejects BLOCK tokens with HTTP 422), builds a Jupiter swap with computed slippage and priority fee, simulates it via Solana RPC simulateTransaction, and returns the unsigned versioned transaction. Non-custodial: the agent signs and sends it.
 
@@ -64,7 +76,7 @@ Output fields: verdict, swapTransactionBase64, lastValidBlockHeight, simulationU
 ## MCP
 - Package: viper402-mcp (stdio). Live on npm: npx -y viper402-mcp (https://www.npmjs.com/package/viper402-mcp). Source: https://github.com/viper402dev/viper402
 - TypeScript SDK: viper402-sdk (zero dependencies). npm i viper402-sdk (https://www.npmjs.com/package/viper402-sdk). Viper402Client with preflight, batchPreflight, buildSafeSwap, health; Solana Agent Kit / Vercel AI SDK / LangChain tools (viper402-sdk/tools) and an ElizaOS plugin (viper402-sdk/eliza).
-- Tools: preflight_token ($0.01), batch_preflight_tokens ($0.04, up to 10 mints), build_safe_swap ($0.015)
+- Tools: preflight_token ($0.01), batch_preflight_tokens ($0.04, up to 10 mints), holder_risk ($0.025), build_safe_swap ($0.015)
 - Env: VIPER402_API_URL=https://api.viper402.dev, SOLANA_PRIVATE_KEY (optional; without it the server opts in to the free tier via X-Viper402-Free-Tier: 1), VIPER402_MAX_PRICE_USDC (default 0.05)
 
 ## Verdicts

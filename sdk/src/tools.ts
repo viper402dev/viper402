@@ -18,7 +18,7 @@ const mint = { type: "string", description: "Base58 Solana SPL or Token-2022 min
 const amountSol = { type: "number", exclusiveMinimum: 0, maximum: 100000, description: "Trade size in SOL used for the price-impact quote (default 1)" };
 const side = { type: "string", enum: ["buy", "sell"], description: "Trade direction (default buy)" };
 
-/** Create the three Viper402 tools bound to a client. */
+/** Create the four Viper402 tools bound to a client. */
 export function createViper402Tools(client: Viper402Client): Viper402Tool[] {
   const preflight: Viper402Tool<PreflightParams> = {
     name: "viper402_preflight",
@@ -31,6 +31,12 @@ export function createViper402Tools(client: Viper402Client): Viper402Tool[] {
     description: "Pre-trade safety check for a watchlist of 1-10 Solana tokens in one call. Returns per-mint verdicts plus safeCount / cautionCount / blockCount / errorCount.",
     parameters: { type: "object", properties: { mints: { type: "array", items: mint, minItems: 1, maxItems: 10 }, amountSol, side }, required: ["mints"], additionalProperties: false },
     execute: (args) => client.batchPreflight(args),
+  };
+  const holders: Viper402Tool<{ mint: string }> = {
+    name: "viper402_holder_risk",
+    description: "Top-holder, whale and LP concentration risk for one Solana token. Resolves the top 20 holders on-chain, separates DEX pools / protocol vaults from wallets, and returns top1/5/10 EOA concentration, whale counts, LP share, the top 10 holders and a SAFE / CAUTION / BLOCK verdict. Use before sizing into a token.",
+    parameters: { type: "object", properties: { mint }, required: ["mint"], additionalProperties: false },
+    execute: (args) => client.holderRisk(args.mint),
   };
   const swap: Viper402Tool<BuildSafeSwapParams> = {
     name: "viper402_build_safe_swap",
@@ -50,5 +56,5 @@ export function createViper402Tools(client: Viper402Client): Viper402Tool[] {
     },
     execute: (args) => client.buildSafeSwap(args),
   };
-  return [preflight, batch, swap];
+  return [preflight, batch, holders, swap];
 }

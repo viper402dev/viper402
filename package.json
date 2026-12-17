@@ -12,7 +12,8 @@
     "deploy": "./deploy-cf.sh",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "build": "tsc --noEmit -p tsconfig.json && wrangler deploy --dry-run --outdir .wrangler-dry-run",
-    "cf-typegen": "wrangler types"
+    "cf-typegen": "wrangler types",
+    "test": "esbuild test/holderRisk.test.ts --bundle --platform=node --format=esm --alias:cloudflare:workers=./test/stubs/cloudflare-workers.ts --outfile=.test-build/holderRisk.test.mjs --log-level=warning && node --test .test-build/holderRisk.test.mjs"
   },
   "dependencies": {
     "@solana/kit": "^8.6.0",

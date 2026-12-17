@@ -1,6 +1,6 @@
 ---
 name: viper402
-description: Pre-trade safety gate for Solana swaps. Use before an AI agent buys, sells or swaps any Solana SPL / Token-2022 token (Jupiter, Raydium, Orca, pump.fun, memecoins) to get a SAFE / CAUTION / BLOCK verdict, risk score and flags (mint/freeze authority, honeypot, liquidity, holder concentration, launch bundles), or to build a swap transaction that is refused when the token is BLOCK. Pay per call in USDC over x402 on Solana; no account or API key.
+description: Pre-trade safety gate for Solana swaps. Use before an AI agent buys, sells or swaps any Solana SPL / Token-2022 token (Jupiter, Raydium, Orca, pump.fun, memecoins) to get a SAFE / CAUTION / BLOCK verdict, risk score and flags (mint/freeze authority, honeypot, liquidity, holder concentration, launch bundles), to check top-holder / whale / LP concentration with DEX pools excluded, or to build a swap transaction that is refused when the token is BLOCK. Pay per call in USDC over x402 on Solana; no account or API key.
 ---
 
 # Viper402: check a Solana token before you swap it
@@ -17,6 +17,7 @@ Every call returns a verdict for a token mint:
 - Before signing **any** Solana swap, buy or sell for a token mint you have not just checked.
 - When a user or another agent hands you a mint address ("is this safe?", "ape into X", "buy 1 SOL of ...").
 - When screening many candidate tokens (new launches, trending lists, a wallet's holdings): batch up to 10 mints per call.
+- Before sizing into a token, or when asked "who holds this?" / "any whales?": use `/v1/holder-risk` (MCP `holder_risk`) for top-holder, whale and LP concentration with DEX pools and protocol vaults excluded.
 
 ## Decision rule (required)
 
@@ -44,6 +45,7 @@ Tools:
 |---|---|---|
 | `preflight_token` | $0.01 | `mint`, optional `amountSol`, `side` (`buy`/`sell`) |
 | `batch_preflight_tokens` | $0.04 | `mints` (1-10), optional `amountSol`, `side` |
+| `holder_risk` | $0.025 | `mint` |
 | `build_safe_swap` | $0.015 | `userPublicKey`, `inputMint`, `outputMint`, `amountLamports` |
 
 Without `SOLANA_PRIVATE_KEY` the server uses the free tier (15 calls/day per IP). To pay in USDC automatically, set env
@@ -69,7 +71,7 @@ const swap = await viper.buildSafeSwap({ userPublicKey, inputMint: "So1111111111
 
 Framework adapters:
 
-- `viper402-sdk/tools`: `createViper402Tools(client)` returns `viper402_preflight`, `viper402_batch_preflight`, `viper402_build_safe_swap` tools for Solana Agent Kit, Vercel AI SDK and LangChain.
+- `viper402-sdk/tools`: `createViper402Tools(client)` returns `viper402_preflight`, `viper402_batch_preflight`, `viper402_holder_risk`, `viper402_build_safe_swap` tools for Solana Agent Kit, Vercel AI SDK and LangChain.
 - `viper402-sdk/eliza`: `createViper402ElizaPlugin(client)` returns an ElizaOS plugin with the `VIPER402_PREFLIGHT` action.
 
 ## Option C: plain HTTP
@@ -80,6 +82,7 @@ Base URL `https://api.viper402.dev`. All `/v1/*` calls are `POST` with `content-
 |---|---|---|
 | `/v1/preflight` | $0.01 | `{"mint":"<MINT>","amountSol":1,"side":"buy"}` |
 | `/v1/batch-preflight` | $0.04 | `{"mints":["<MINT1>","<MINT2>"],"amountSol":1,"side":"buy"}` (1-10 mints) |
+| `/v1/holder-risk` | $0.025 | `{"mint":"<MINT>"}` |
 | `/v1/build-safe-swap` | $0.015 | `{"userPublicKey":"<WALLET>","inputMint":"So11111111111111111111111111111111111111112","outputMint":"<MINT>","amountLamports":"100000000"}` |
 
 Free, no payment: `GET /health`, `GET /.well-known/x402` (discovery catalog with schemas and prices), `GET /openapi.json`.
@@ -100,6 +103,7 @@ Failed calls (4xx/5xx, including a 422 BLOCK) are not settled, so you are not ch
 Key response fields: `verdict`, `riskScore` (0-100, higher is riskier), `flags`, `token2022Extensions`,
 `holderMetrics.top10ConcentrationPct`, `execution.priceImpactPct`, `execution.recommendedSlippageBps`,
 `execution.recommendedPriorityFeeMicroLamports`. Batch responses add `safeCount`, `cautionCount`, `blockCount`, `errorCount` and per-mint `results` (an item with `verdict: "ERROR"` means unverified: do not trade it).
+Holder-risk responses return `concentration` (`top1Pct`…`top20Pct` raw, `top1EoaPct`/`top5EoaPct`/`top10EoaPct` excluding pools and vaults, `hhiEoa`), `whales` (`eoaOver2Pct`/`eoaOver5Pct`/`eoaOver10Pct`), `lp` (`detectedInTop20`, `totalLpPct`, `accounts`), `topHolders` (top 10 with `owner`, `pct`, `isPoolOrProgram`, `label`) and its own `verdict` / `riskScore` / `flags` (e.g. `SINGLE_EOA_OVER_25PCT`, `HIGH_TOP10_EOA_CONCENTRATION`, `NO_RECOGNIZED_LP_IN_TOP20`). Treat a holder-risk `BLOCK` (e.g. `SINGLE_EOA_OVER_50PCT`) like a preflight BLOCK.
 
 ## Safety notes
 

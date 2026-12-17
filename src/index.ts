@@ -6,10 +6,11 @@ import { bazaarResourceServerExtension, declareDiscoveryExtension } from "@x402/
 import { ZodError } from "zod";
 import { buildFacilitatorClients } from "./facilitator.js";
 import { loadConfig, VERSION, type Config, type Env } from "./config.js";
-import { batchExample, batchInputSchema, batchOutputSchema, discoveryDocument, openApiDocument, preflightExample, preflightInputSchema, preflightOutputSchema, swapExample, swapInputSchema, swapOutputSchema } from "./catalog.js";
+import { batchExample, batchInputSchema, batchOutputSchema, discoveryDocument, holderRiskExample, holderRiskInputSchema, holderRiskOutputSchema, openApiDocument, preflightExample, preflightInputSchema, preflightOutputSchema, swapExample, swapInputSchema, swapOutputSchema } from "./catalog.js";
 import { claimNonce, clientIp, freeTierKey, freeTierStub } from "./services/limiter.js";
 import { runPreflight } from "./services/preflight.js";
 import { runBatchPreflight } from "./services/batchPreflight.js";
+import { HolderRiskInputError, runHolderRisk } from "./services/holderRisk.js";
 import { buildSafeSwap, SwapBlockedError } from "./services/swapBuilder.js";
 import { UpstreamError } from "./services/upstream.js";
 
@@ -108,6 +109,12 @@ app.get("/health", (c) => {
     facilitator: cfg.facilitator.provider,
     rpc: cfg.rpcProvider,
     heliusApis: cfg.hasHeliusDas ? "enabled" : "off",
+    paidEndpoints: [
+      { method: "POST", path: "/v1/preflight", price: cfg.priceUsd.preflight },
+      { method: "POST", path: "/v1/batch-preflight", price: cfg.priceUsd.batchPreflight },
+      { method: "POST", path: "/v1/holder-risk", price: cfg.priceUsd.holderRisk },
+      { method: "POST", path: "/v1/build-safe-swap", price: cfg.priceUsd.buildSafeSwap },
+    ],
   });
 });
 app.get("/", (c) => c.json(discoveryDocument(c.get("cfg"))));
@@ -153,6 +160,19 @@ function getPaywall(cfg: Config): MiddlewareHandler | null {
           input: { mints: batchExample.results.map((r) => r.mint), amountSol: 1, side: "buy" },
           inputSchema: batchInputSchema as unknown as Record<string, unknown>,
           output: { example: batchExample, schema: batchOutputSchema as unknown as Record<string, unknown> },
+        }),
+      },
+      "POST /v1/holder-risk": {
+        accepts: accept(cfg.priceUsd.holderRisk),
+        description: "Solana top-holder, whale & LP concentration risk: top 20 holders resolved on-chain, DEX pools / vaults excluded, EOA concentration, HHI, LP % and SAFE/CAUTION/BLOCK verdict",
+        mimeType: "application/json",
+        serviceName: cfg.serviceName,
+        tags: ["solana", "trading", "safety", "agents", "holders", "whales"],
+        extensions: declareDiscoveryExtension({
+          bodyType: "json",
+          input: { mint: holderRiskExample.mint },
+          inputSchema: holderRiskInputSchema as unknown as Record<string, unknown>,
+          output: { example: holderRiskExample, schema: holderRiskOutputSchema as unknown as Record<string, unknown> },
         }),
       },
       "POST /v1/build-safe-swap": {
@@ -234,6 +254,12 @@ app.post("/v1/batch-preflight", async (c) => {
   return c.json(await runBatchPreflight(c.get("cfg"), body));
 });
 
+app.post("/v1/holder-risk", async (c) => {
+  const body = await c.req.json().catch(() => null);
+  if (!body || typeof body !== "object") return c.json({ error: "INVALID_JSON" }, 400);
+  return c.json(await runHolderRisk(c.get("cfg"), body));
+});
+
 app.post("/v1/build-safe-swap", async (c) => {
   const body = await c.req.json().catch(() => null);
   if (!body) return c.json({ error: "INVALID_JSON" }, 400);
@@ -248,6 +274,7 @@ app.notFound((c) => c.json({ error: "NOT_FOUND", catalog: new URL(c.req.url).ori
 app.onError((err, c) => {
   if (err instanceof ZodError) return c.json({ error: "INVALID_REQUEST", issues: err.issues.map((i) => ({ path: i.path.join("."), message: i.message })) }, 400);
   if (err instanceof SwapBlockedError) return c.json(err.body, err.status);
+  if (err instanceof HolderRiskInputError) return c.json({ error: err.code, message: err.message }, 400);
   if (err instanceof UpstreamError) {
     console.warn("[upstream]", err.source, err.status ?? "");
     return c.json({ error: "UPSTREAM_ERROR", source: err.source, message: err.message.slice(0, 300) }, 502);
