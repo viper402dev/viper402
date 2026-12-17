@@ -12,7 +12,7 @@ Default URL: **https://api.viper402.dev**
 | POST /v1/batch-preflight | $0.04 | /v1/preflight for 1-10 mints in one call (deduped, bounded concurrency, per-mint ERROR isolation) + safe/caution/block/error counts |
 | POST /v1/build-safe-swap | $0.015 | preflight gate (422 on BLOCK) -> Jupiter swap -> Helius simulation -> unsigned tx |
 
-- Unpaid `/v1/*` calls return HTTP 402 by default, with x402 V2 headers (PAYMENT-REQUIRED / PAYMENT-SIGNATURE / PAYMENT-RESPONSE), settled by PayAI (https://facilitator.payai.network) on solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp (devnet: solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1).
+- Unpaid `/v1/*` calls return HTTP 402 by default, with x402 V2 headers (PAYMENT-REQUIRED / PAYMENT-SIGNATURE / PAYMENT-RESPONSE), settled by PayAI (https://facilitator.payai.network) by default on solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp (devnet: solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1). Optional: Coinbase CDP Facilitator, see [Coinbase CDP Facilitator](#coinbase-cdp-facilitator-optional).
 - Optional free tier, **opt-in**: send header `X-Viper402-Free-Tier: 1` (or `true`) or query `?free=1` (or `?free=true`) to get 15 free calls/day per IP (Durable Object RateLimiterDO, SQLite, UTC-day reset). Once used up, those calls also get HTTP 402. `viper402-mcp` 0.1.2+ sends the opt-in header automatically when no `SOLANA_PRIVATE_KEY` is set.
 - IPv6 clients are bucketed per /64 (FREE_TIER_IPV6_PREFIX) so rotating privacy-relay addresses can't reset the free tier.
 - Hot mints cached 15s with the Workers Cache API. Replayed payment payloads get 409.
@@ -24,6 +24,8 @@ Default URL: **https://api.viper402.dev**
 src/index.ts                 Hono app, free-tier gate, x402 paywall, routes, DO export
 src/config.ts                typed config from c.env bindings
 src/catalog.ts               discovery doc + JSON schemas
+src/facilitator.ts           x402 facilitator selection: PayAI (default) / optional Coinbase CDP (WebCrypto JWT auth)
+SKILL.md                     Agent Skill (npx skills add viper402dev/viper402)
 src/durable/rateLimiter.ts   RateLimiterDO (checkAndIncrement / checkNonce)
 src/services/preflight.ts    Solana RPC + Jupiter parallel risk & quote engine
 src/services/batchPreflight.ts  /v1/batch-preflight: up to 10 mints, bounded concurrency, per-mint error isolation
@@ -68,6 +70,14 @@ curl -s -X POST https://api.viper402.dev/v1/build-safe-swap -H 'content-type: ap
   -d '{"userPublicKey":"<WALLET>","inputMint":"So11111111111111111111111111111111111111112","outputMint":"JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN","amountLamports":"100000000"}' | jq
 ```
 
+## Agent Skill (Claude Code / Cursor / OpenClaw / any skills-compatible agent)
+
+```bash
+npx skills add viper402dev/viper402
+```
+
+Installs [`SKILL.md`](SKILL.md), which teaches the agent to run a Viper402 preflight before any Solana swap and never to sign a swap whose verdict is `BLOCK` (or to build swaps through `/v1/build-safe-swap`, which fails closed with HTTP 422).
+
 ## MCP (Claude Code / Cursor / elizaOS)
 ```bash
 claude mcp add viper402 -e VIPER402_API_URL=https://api.viper402.dev -e SOLANA_PRIVATE_KEY=... -- npx -y viper402-mcp
@@ -87,6 +97,39 @@ const r = await viper.batchPreflight({ mints: ["So111111111111111111111111111111
 ```
 
 [`viper402-sdk`](https://www.npmjs.com/package/viper402-sdk) has zero runtime dependencies and exposes `preflight`, `batchPreflight`, `buildSafeSwap` and `health`, plus `createViper402Tools` (`viper402-sdk/tools`, for Solana Agent Kit / Vercel AI SDK / LangChain) and `createViper402ElizaPlugin` (`viper402-sdk/eliza`). See sdk/README.md.
+
+## Coinbase CDP Facilitator (optional)
+
+PayAI stays the default. Nothing changes until CDP credentials are set. With them, the Worker settles through
+Coinbase's CDP Facilitator (`https://api.cdp.coinbase.com/platform/v2/x402`), so Coinbase's x402 Bazaar / Agentic
+Market can index the paid routes after their first settlement, and PayAI remains a failover.
+
+1. Create a Secret API key at https://portal.cdp.coinbase.com (Ed25519, the default, or ECDSA both work).
+2. Store it as Worker secrets (never commit it):
+
+```bash
+npx wrangler secret put CDP_API_KEY_ID       # the key id / name shown by the CDP portal
+npx wrangler secret put CDP_API_KEY_SECRET   # the private key (base64 Ed25519, or the PEM for ECDSA)
+```
+
+Secrets take effect immediately; no redeploy is needed. To check, `GET /health` reports `"facilitator": "dual"`.
+
+`FACILITATOR_PROVIDER` (optional var) picks the mode:
+
+| Value | Facilitators (in precedence order) |
+|---|---|
+| unset, no CDP keys | `payai` (default, same as before) |
+| unset, both CDP keys set | `dual`: CDP first, PayAI failover |
+| `payai` | PayAI only, even if CDP keys are set |
+| `cdp` | CDP only |
+| `dual` | CDP first, PayAI failover |
+
+`cdp` or `dual` without both keys falls back to PayAI with a warning. In `dual`, CDP handles verify + settle for Solana
+`exact` USDC whenever its `/supported` lists it. PayAI only takes over if CDP is unreachable or rejects the key when the isolate
+starts, so a bad key never takes the paywall down. CDP auth is a per-request JWT (EdDSA or ES256, 120 s, bound to
+`METHOD host/path`, same as `@coinbase/cdp-sdk`'s `createCdpFacilitatorClient`) and is implemented with WebCrypto in
+`src/facilitator.ts`, so the Worker bundle gets no extra dependency. To roll back, run `npx wrangler secret delete CDP_API_KEY_ID`
+or set `FACILITATOR_PROVIDER=payai`.
 
 ## Notes
 - Cold calls run three upstream branches in parallel, each capped by PREFLIGHT_BUDGET_MS; cache hits are typically well under 100ms.

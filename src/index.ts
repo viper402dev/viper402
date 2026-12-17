@@ -1,10 +1,10 @@
 import { Hono, type MiddlewareHandler } from "hono";
 import { cors } from "hono/cors";
-import { HTTPFacilitatorClient } from "@x402/core/server";
 import { paymentMiddleware, x402ResourceServer } from "@x402/hono";
 import { ExactSvmScheme } from "@x402/svm/exact/server";
 import { bazaarResourceServerExtension, declareDiscoveryExtension } from "@x402/extensions/bazaar";
 import { ZodError } from "zod";
+import { buildFacilitatorClients } from "./facilitator.js";
 import { loadConfig, VERSION, type Config, type Env } from "./config.js";
 import { batchExample, batchInputSchema, batchOutputSchema, discoveryDocument, openApiDocument, preflightExample, preflightInputSchema, preflightOutputSchema, swapExample, swapInputSchema, swapOutputSchema } from "./catalog.js";
 import { claimNonce, clientIp, freeTierKey, freeTierStub } from "./services/limiter.js";
@@ -105,6 +105,7 @@ app.get("/health", (c) => {
     uptime: Math.round((Date.now() - bootedAt) / 1000), // isolate uptime (Workers recycle isolates)
     network: cfg.network,
     paywall: cfg.payTo ? "x402-v2" : "free-tier-only",
+    facilitator: cfg.facilitator.provider,
     rpc: cfg.rpcProvider,
     heliusApis: cfg.hasHeliusDas ? "enabled" : "off",
   });
@@ -119,10 +120,10 @@ app.get("/favicon.ico", (c) => c.redirect("https://viper402.dev/favicon-192x192.
 const paywalls = new Map<string, MiddlewareHandler>();
 function getPaywall(cfg: Config): MiddlewareHandler | null {
   if (!cfg.payTo) return null;
-  const key = [cfg.network, cfg.payTo, cfg.facilitatorUrl, cfg.serviceName].join("|");
+  const key = [cfg.network, cfg.payTo, cfg.facilitator.provider, ...cfg.facilitatorUrls, cfg.facilitator.cdpApiKeyId ?? "", cfg.serviceName].join("|");
   const cached = paywalls.get(key);
   if (cached) return cached;
-  const resourceServer = new x402ResourceServer(new HTTPFacilitatorClient({ url: cfg.facilitatorUrl }))
+  const resourceServer = new x402ResourceServer(buildFacilitatorClients(cfg.facilitator))
     .register(cfg.network, new ExactSvmScheme({ rpcUrl: cfg.rpcUrl }))
     .registerExtension(bazaarResourceServerExtension);
   const accept = (price: string) => ({ scheme: "exact", price, network: cfg.network, payTo: cfg.payTo, maxTimeoutSeconds: 60 });

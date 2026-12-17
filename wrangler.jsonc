@@ -8,7 +8,8 @@
   "workers_dev": true,
   "observability": { "enabled": true },
 
-  // Public, non-secret config. Secrets: SOLANA_RPC_URL (primary), optional HELIUS_API_KEY, optional JUPITER_API_KEY
+  // Public, non-secret config. Secrets: SOLANA_RPC_URL (primary), optional HELIUS_API_KEY, optional JUPITER_API_KEY,
+  // optional CDP_API_KEY_ID + CDP_API_KEY_SECRET (Coinbase CDP Facilitator; PayAI stays the default when unset; see README)
   // via "wrangler secret put"; locally via .dev.vars (which can override any var below).
   "vars": {
     "SERVICE_NAME": "Viper402",

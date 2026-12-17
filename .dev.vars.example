@@ -17,3 +17,10 @@ PUBLIC_BASE_URL=http://localhost:8787
 # SOLANA_PAY_TO=
 # Note: api.mainnet-beta.solana.com rejects requests from Cloudflare Workers (HTTP 403), so the keyless
 # fallback uses https://solana-rpc.publicnode.com. Use your own provider URL for production.
+
+# Optional: Coinbase CDP Facilitator (Coinbase x402 Bazaar / Agentic Market). PayAI stays the default when unset.
+# Production (2 steps): npx wrangler secret put CDP_API_KEY_ID  &&  npx wrangler secret put CDP_API_KEY_SECRET
+# With both set (and FACILITATOR_PROVIDER unset) the Worker runs "dual": CDP first, PayAI failover.
+# CDP_API_KEY_ID=
+# CDP_API_KEY_SECRET=
+# FACILITATOR_PROVIDER=payai   # payai | cdp | dual

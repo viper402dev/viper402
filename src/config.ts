@@ -6,6 +6,7 @@
  * keyless fallback is PublicNode (free public RPC). Set SOLANA_RPC_URL for production.
  */
 import type { RateLimiterDO } from "./durable/rateLimiter.js";
+import { CDP_FACILITATOR_URL, PAYAI_FACILITATOR_URL, facilitatorUrls, resolveProvider, type FacilitatorSettings } from "./facilitator.js";
 
 export const CAIP2 = {
   mainnet: "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
@@ -26,6 +27,13 @@ export interface Env {
   SOLANA_NETWORK?: string;
   SOLANA_PAY_TO?: string;
   FACILITATOR_URL?: string;
+  /** payai | cdp | dual. Unset: payai, or dual (CDP first, PayAI failover) when both CDP keys are set. */
+  FACILITATOR_PROVIDER?: string;
+  /** Optional Coinbase CDP Facilitator credentials (Wrangler secrets). */
+  CDP_API_KEY_ID?: string;
+  CDP_API_KEY_SECRET?: string;
+  /** Optional override of the CDP facilitator base URL. */
+  CDP_FACILITATOR_URL?: string;
   HELIUS_API_KEY?: string;
   HELIUS_RPC_URL?: string;
   /** Any standard Solana JSON-RPC endpoint (Alchemy, QuickNode, Shyft, Helius, ...). */
@@ -59,7 +67,12 @@ export interface Config {
   network: SolanaCaip2;
   usdcMint: string;
   payTo: string;
+  /** PayAI facilitator URL (FACILITATOR_URL). */
   facilitatorUrl: string;
+  /** Facilitator selection; carries CDP secrets, never serialize it. */
+  facilitator: FacilitatorSettings;
+  /** Public facilitator URLs in precedence order. */
+  facilitatorUrls: string[];
   /** Resolved Solana JSON-RPC URL (never exposed in responses). */
   rpcUrl: string;
   rpcProvider: "custom" | "helius" | "public";
@@ -95,11 +108,23 @@ export function loadConfig(env: Env, requestUrl?: string): Config {
   let isHeliusHost = false;
   try { const h = new URL(rpcUrl).hostname.toLowerCase(); isHeliusHost = h === "helius-rpc.com" || h.endsWith(".helius-rpc.com") || h.endsWith(".helius.xyz"); } catch { /* invalid URL: treat as non-Helius */ }
   const publicBase = (env.PUBLIC_BASE_URL?.trim() || (requestUrl ? new URL(requestUrl).origin : "http://localhost:8787")).replace(/\/+$/, "");
+  const payaiUrl = (env.FACILITATOR_URL?.trim() || PAYAI_FACILITATOR_URL).replace(/\/+$/, "");
+  const cdpApiKeyId = env.CDP_API_KEY_ID?.trim() || undefined;
+  const cdpApiKeySecret = env.CDP_API_KEY_SECRET?.trim() || undefined;
+  const facilitator: FacilitatorSettings = {
+    provider: resolveProvider(env.FACILITATOR_PROVIDER, Boolean(cdpApiKeyId && cdpApiKeySecret)),
+    payaiUrl,
+    cdpUrl: (env.CDP_FACILITATOR_URL?.trim() || CDP_FACILITATOR_URL).replace(/\/+$/, ""),
+    cdpApiKeyId,
+    cdpApiKeySecret,
+  };
   const cfg: Config = {
     network,
     usdcMint: USDC_MINT[network],
     payTo,
-    facilitatorUrl: (env.FACILITATOR_URL?.trim() || "https://facilitator.payai.network").replace(/\/+$/, ""),
+    facilitatorUrl: payaiUrl,
+    facilitator,
+    facilitatorUrls: facilitatorUrls(facilitator),
     rpcUrl,
     rpcProvider,
     hasHeliusDas: isHeliusHost || (Boolean(key) && !explicit),
