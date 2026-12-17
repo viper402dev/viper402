@@ -314,6 +314,7 @@ test("base preflight: all DEX aggregators throttled => Honeypot.is GetPairs liqu
   assert.equal(r.json.sources.dexscreener.servedBy, "honeypot.is");
   assert.equal(r.json.liquidity.totalUsd, 843877.12);
   assert.equal(r.json.liquidity.primaryDex, "uniswap-v3");
+  assert.equal(r.json.liquidity.volume24hUsd, null, "no volume data from Honeypot.is pairs");
   assert.equal(r.json.liquidity.topPair.quoteSymbol, "WETH");
   assert.equal(r.json.holders.source, "honeypot.is");
   assert.equal(r.json.holders.top10Pct, 75);

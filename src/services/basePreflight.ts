@@ -430,7 +430,8 @@ export function scoreBaseToken(
     contract: c,
     liquidity: {
       totalUsd: round(totalUsd), topPairUsd: round(topPairUsd),
-      volume24hUsd: ds ? round(sorted.reduce((s, p) => s + (num(p.volume?.h24) ?? 0), 0)) : null,
+      // Honeypot.is pair data carries no volume: report null rather than 0.
+      volume24hUsd: ds && liqSourceName !== "honeypot.is" ? round(sorted.reduce((s, p) => s + (num(p.volume?.h24) ?? 0), 0)) : null,
       pairCount: sorted.length, primaryDex,
       topPair: top ? {
         dex: top.dexId ?? null, pairAddress: top.pairAddress ?? null,
