@@ -11,14 +11,15 @@
  *   SOLANA_RPC_URL       optional; RPC used by the x402 client to build payments
  *   VIPER402_MAX_PRICE_USDC optional per-call spend cap (default 0.05)
  */
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { x402Client, wrapFetchWithPayment, decodePaymentResponseHeader } from "@x402/fetch";
 import type { PaymentRequirements } from "@x402/fetch";
 import { ExactSvmScheme } from "@x402/svm/exact/client";
 import { toClientSvmSigner } from "@x402/svm";
 import { createKeyPairSignerFromBytes, getBase58Encoder } from "@solana/kit";
-import { z } from "zod";
+import { createMcpServer, type ToolResult } from "./rpc.js";
+import { buildTools } from "./tools.js";
+
+const VERSION = "0.4.0";
 
 const API = (process.env.VIPER402_API_URL ?? "https://api.viper402.dev").replace(/\/+$/, "");
 const MAX_ATOMIC = BigInt(Math.round(Number(process.env.VIPER402_MAX_PRICE_USDC ?? "0.05") * 1e6));
@@ -45,7 +46,7 @@ async function makeFetch(): Promise<{ fetch: typeof fetch; payer: string | null 
   return { fetch: wrapFetchWithPayment(globalThis.fetch, client), payer: signer.address };
 }
 
-async function call(f: typeof fetch, path: string, body: unknown, paid: boolean) {
+async function call(f: typeof fetch, path: string, body: unknown, paid: boolean): Promise<ToolResult> {
   const headers: Record<string, string> = { "content-type": "application/json" };
   // No payment wallet configured: opt in to the 15/day free tier (unpaid calls otherwise get HTTP 402).
   if (!paid) headers["X-Viper402-Free-Tier"] = "1";
@@ -62,59 +63,12 @@ async function call(f: typeof fetch, path: string, body: unknown, paid: boolean)
   return { content: [{ type: "text" as const, text: JSON.stringify({ ...meta, result: json }, null, 2) }], isError: !res.ok };
 }
 
-const base58 = z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/, "base58 Solana address");
-
 async function main() {
   const { fetch: f, payer } = await makeFetch();
   const paid = payer !== null;
-  log("API=" + API + " mode=" + (paid ? "x402-paid payer=" + payer : "free-tier"));
-
-  const server = new McpServer({ name: "viper402", version: "0.3.0" });
-
-  server.registerTool("preflight_token", {
-    title: "Solana token preflight safety check",
-    description: "Before buying or selling a Solana token, get a SAFE/CAUTION/BLOCK verdict, risk score and flags (mint/freeze authority, Token-2022 extensions, holder concentration, launch bundles), plus live Jupiter price impact, recommended slippage and priority fee. Costs $0.01 USDC per call via x402 (15 free/day).",
-    inputSchema: {
-      mint: base58.describe("SPL or Token-2022 mint address"),
-      amountSol: z.number().positive().optional().describe("Trade size in SOL (default 1.0)"),
-      side: z.enum(["buy", "sell"]).optional().describe("Default buy"),
-    },
-    annotations: { readOnlyHint: true, openWorldHint: true },
-  }, async (args) => call(f, "/v1/preflight", args, paid));
-
-  server.registerTool("batch_preflight_tokens", {
-    title: "Batch Solana token preflight (up to 10 mints)",
-    description: "Preflight a whole watchlist in one call: returns a SAFE/CAUTION/BLOCK verdict, risk score, flags and execution hints for each of 1-10 Solana mints (duplicates removed), plus safeCount/cautionCount/blockCount/errorCount totals. A mint that fails is reported with verdict ERROR without failing the batch. Costs $0.04 USDC per call via x402 (counts as 1 of the 15 free calls/day).",
-    inputSchema: {
-      mints: z.array(base58).min(1).max(10).describe("1 to 10 SPL or Token-2022 mint addresses"),
-      amountSol: z.number().positive().optional().describe("Trade size in SOL used for each quote (default 1.0)"),
-      side: z.enum(["buy", "sell"]).optional().describe("Default buy"),
-    },
-    annotations: { readOnlyHint: true, openWorldHint: true },
-  }, async (args) => call(f, "/v1/batch-preflight", args, paid));
-
-  server.registerTool("holder_risk", {
-    title: "Solana top-holder, whale & LP concentration risk",
-    description: "Who really holds a Solana token: resolves the top 20 holders on-chain, labels DEX pools / bonding curves / protocol vaults (Raydium, Orca, Meteora, Pump.fun, Jupiter, Kamino...) so they aren't counted as whales, and returns top1/5/10/20 concentration (raw and EOA-only), HHI, whale counts (>2/5/10% of supply), LP share, the top 10 holders and a SAFE/CAUTION/BLOCK verdict with flags. Costs $0.025 USDC per call via x402 (counts as 1 of the 15 free calls/day).",
-    inputSchema: {
-      mint: base58.describe("SPL or Token-2022 mint address"),
-    },
-    annotations: { readOnlyHint: true, openWorldHint: true },
-  }, async (args) => call(f, "/v1/holder-risk", args, paid));
-
-  server.registerTool("build_safe_swap", {
-    title: "Build a preflight-gated, simulated Jupiter swap",
-    description: "Runs the safety gate (refuses BLOCK tokens), builds a Jupiter swap with computed slippage and priority fee, simulates it, and returns an UNSIGNED base64 transaction for your wallet to sign and send. Costs $0.015 USDC per call via x402.",
-    inputSchema: {
-      userPublicKey: base58.describe("Wallet that will sign and pay for the swap"),
-      inputMint: base58,
-      outputMint: base58,
-      amountLamports: z.string().regex(/^[1-9][0-9]*$/).describe("Input amount in base units (lamports for SOL)"),
-    },
-    annotations: { readOnlyHint: true, openWorldHint: true },
-  }, async (args) => call(f, "/v1/build-safe-swap", args, paid));
-
-  await server.connect(new StdioServerTransport());
+  log("v" + VERSION + " API=" + API + " mode=" + (paid ? "x402-paid payer=" + payer : "free-tier"));
+  const tools = buildTools((path, body) => call(f, path, body, paid));
+  createMcpServer({ name: "viper402-mcp", version: VERSION }, tools, log).start();
 }
 
 main().catch((e) => { log("fatal:", (e as Error).message); process.exit(1); });

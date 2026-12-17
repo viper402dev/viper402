@@ -2,24 +2,39 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "dev.viper402/viper402-mcp",
   "title": "Viper402",
-  "description": "Solana x402 pre-trade token safety, holder-risk and safe-swap transaction building for AI agents.",
+  "description": "Solana x402 pre-trade token safety, holder-risk, pre-sign tx firewall and safe-swap building for AI agents.",
   "websiteUrl": "https://viper402.dev",
   "repository": {
     "url": "https://github.com/viper402dev/viper402",
     "source": "github",
     "subfolder": "mcp-server"
   },
-  "version": "0.3.0",
+  "version": "0.4.0",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "viper402-mcp",
-      "version": "0.3.0",
-      "transport": { "type": "stdio" },
+      "version": "0.4.0",
+      "transport": {
+        "type": "stdio"
+      },
       "environmentVariables": [
-        { "name": "VIPER402_API_URL", "description": "Viper402 API base URL (default https://api.viper402.dev)", "isRequired": false },
-        { "name": "SOLANA_PRIVATE_KEY", "description": "Optional agent wallet secret key (base58 or JSON byte array) used to pay per call in USDC via x402 (without it, the server opts in to the 15/day free tier)", "isRequired": false, "isSecret": true },
-        { "name": "VIPER402_MAX_PRICE_USDC", "description": "Optional per-call spend cap in USDC (default 0.05)", "isRequired": false }
+        {
+          "name": "VIPER402_API_URL",
+          "description": "Viper402 API base URL (default https://api.viper402.dev)",
+          "isRequired": false
+        },
+        {
+          "name": "SOLANA_PRIVATE_KEY",
+          "description": "Optional agent wallet secret key (base58 or JSON byte array) used to pay per call in USDC via x402 (without it, the server opts in to the 15/day free tier)",
+          "isRequired": false,
+          "isSecret": true
+        },
+        {
+          "name": "VIPER402_MAX_PRICE_USDC",
+          "description": "Optional per-call spend cap in USDC (default 0.05)",
+          "isRequired": false
+        }
       ]
     }
   ]

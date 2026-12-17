@@ -1,6 +1,6 @@
 ---
 name: viper402
-description: Pre-trade safety gate for Solana swaps. Use before an AI agent buys, sells or swaps any Solana SPL / Token-2022 token (Jupiter, Raydium, Orca, pump.fun, memecoins) to get a SAFE / CAUTION / BLOCK verdict, risk score and flags (mint/freeze authority, honeypot, liquidity, holder concentration, launch bundles), to check top-holder / whale / LP concentration with DEX pools excluded, or to build a swap transaction that is refused when the token is BLOCK. Pay per call in USDC over x402 on Solana; no account or API key.
+description: Pre-trade safety gate for Solana swaps. Use before an AI agent buys, sells or swaps any Solana SPL / Token-2022 token (Jupiter, Raydium, Orca, pump.fun, memecoins) to get a SAFE / CAUTION / BLOCK verdict, risk score and flags (mint/freeze authority, honeypot, liquidity, holder concentration, launch bundles), to check top-holder / whale / LP concentration with DEX pools excluded, to build a swap transaction that is refused when the token is BLOCK, or to firewall ANY Solana transaction before signing it (drainer / takeover detection plus mainnet simulation of SOL and token deltas). Pay per call in USDC over x402 on Solana; no account or API key.
 ---
 
 # Viper402: check a Solana token before you swap it
@@ -18,6 +18,7 @@ Every call returns a verdict for a token mint:
 - When a user or another agent hands you a mint address ("is this safe?", "ape into X", "buy 1 SOL of ...").
 - When screening many candidate tokens (new launches, trending lists, a wallet's holdings): batch up to 10 mints per call.
 - Before sizing into a token, or when asked "who holds this?" / "any whales?": use `/v1/holder-risk` (MCP `holder_risk`) for top-holder, whale and LP concentration with DEX pools and protocol vaults excluded.
+- Before signing **any** transaction you did not build yourself (from a dApp, another agent, a Blink / Action, an airdrop claim, a third-party swap API): use `/v1/simulate-tx` (MCP `simulate_tx`) with the base64 unsigned transaction, ideally with `maxSolOut` and `expectedProgramIds`.
 
 ## Decision rule (required)
 
@@ -26,6 +27,7 @@ Every call returns a verdict for a token mint:
 3. On `CAUTION`, use `execution.recommendedSlippageBps` and `recommendedPriorityFeeMicroLamports` from the response and keep position size small, or confirm with the user.
 4. If Viper402 errors or times out, treat the token as unverified: do not trade automatically.
 5. Results are cached ~15 s; re-check right before executing if more time has passed.
+6. **Never sign a transaction whose `/v1/simulate-tx` verdict is `BLOCK`** (e.g. `SYSTEM_ASSIGN_OWNER`, `SPL_SET_AUTHORITY`, `SPL_DELEGATE_APPROVAL`, `SIMULATION_FAILED`, `EXCEEDS_MAX_SOL_OUT`, `UNEXPECTED_PROGRAM`). The firewall is fail-closed: a simulation error is a BLOCK, and if the call itself errors, do not sign automatically.
 
 ## Option A: MCP server (Claude Code, Cursor, Claude Desktop, OpenClaw, any MCP client)
 
@@ -46,6 +48,7 @@ Tools:
 | `preflight_token` | $0.01 | `mint`, optional `amountSol`, `side` (`buy`/`sell`) |
 | `batch_preflight_tokens` | $0.04 | `mints` (1-10), optional `amountSol`, `side` |
 | `holder_risk` | $0.025 | `mint` |
+| `simulate_tx` | $0.02 | `transaction` (base64), optional `signer`, `expectedProgramIds`, `maxSolOut` |
 | `build_safe_swap` | $0.015 | `userPublicKey`, `inputMint`, `outputMint`, `amountLamports` |
 
 Without `SOLANA_PRIVATE_KEY` the server uses the free tier (15 calls/day per IP). To pay in USDC automatically, set env
@@ -65,14 +68,18 @@ const viper = new Viper402Client(); // free tier; pass { fetch: wrapFetchWithPay
 const r = await viper.preflight({ mint, amountSol: 1, side: "buy" });
 if (r.verdict === "BLOCK") throw new Error("Blocked: " + r.flags.join(", "));
 
+// Firewall any transaction before signing it:
+const fw = await viper.simulateTx({ transaction: unsignedTxBase64, maxSolOut: 0.5 });
+if (fw.verdict === "BLOCK") throw new Error("Refusing to sign: " + fw.flags.join(", "));
+
 // Or let the API gate the build (throws on BLOCK / HTTP 422):
 const swap = await viper.buildSafeSwap({ userPublicKey, inputMint: "So11111111111111111111111111111111111111112", outputMint: mint, amountLamports: 100_000_000n, maxRiskScore: 60 });
 ```
 
 Framework adapters:
 
-- `viper402-sdk/tools`: `createViper402Tools(client)` returns `viper402_preflight`, `viper402_batch_preflight`, `viper402_holder_risk`, `viper402_build_safe_swap` tools for Solana Agent Kit, Vercel AI SDK and LangChain.
-- `viper402-sdk/eliza`: `createViper402ElizaPlugin(client)` returns an ElizaOS plugin with the `VIPER402_PREFLIGHT` action.
+- `viper402-sdk/tools`: `createViper402Tools(client)` returns `viper402_preflight`, `viper402_batch_preflight`, `viper402_holder_risk`, `viper402_simulate_tx`, `viper402_build_safe_swap` tools for Solana Agent Kit, Vercel AI SDK and LangChain.
+- `viper402-sdk/eliza`: `createViper402ElizaPlugin(client)` returns an ElizaOS plugin with `VIPER402_PREFLIGHT`, `VIPER402_BATCH_PREFLIGHT`, `VIPER402_HOLDER_RISK`, `VIPER402_SIMULATE_TX` and `VIPER402_BUILD_SAFE_SWAP` actions.
 
 ## Option C: plain HTTP
 
@@ -83,6 +90,7 @@ Base URL `https://api.viper402.dev`. All `/v1/*` calls are `POST` with `content-
 | `/v1/preflight` | $0.01 | `{"mint":"<MINT>","amountSol":1,"side":"buy"}` |
 | `/v1/batch-preflight` | $0.04 | `{"mints":["<MINT1>","<MINT2>"],"amountSol":1,"side":"buy"}` (1-10 mints) |
 | `/v1/holder-risk` | $0.025 | `{"mint":"<MINT>"}` |
+| `/v1/simulate-tx` | $0.02 | `{"transaction":"<BASE64_UNSIGNED_TX>","maxSolOut":0.5,"expectedProgramIds":["JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"]}` |
 | `/v1/build-safe-swap` | $0.015 | `{"userPublicKey":"<WALLET>","inputMint":"So11111111111111111111111111111111111111112","outputMint":"<MINT>","amountLamports":"100000000"}` |
 
 Free, no payment: `GET /health`, `GET /.well-known/x402` (discovery catalog with schemas and prices), `GET /openapi.json`.
@@ -104,6 +112,7 @@ Key response fields: `verdict`, `riskScore` (0-100, higher is riskier), `flags`,
 `holderMetrics.top10ConcentrationPct`, `execution.priceImpactPct`, `execution.recommendedSlippageBps`,
 `execution.recommendedPriorityFeeMicroLamports`. Batch responses add `safeCount`, `cautionCount`, `blockCount`, `errorCount` and per-mint `results` (an item with `verdict: "ERROR"` means unverified: do not trade it).
 Holder-risk responses return `concentration` (`top1Pct`…`top20Pct` raw, `top1EoaPct`/`top5EoaPct`/`top10EoaPct` excluding pools and vaults, `hhiEoa`), `whales` (`eoaOver2Pct`/`eoaOver5Pct`/`eoaOver10Pct`), `lp` (`detectedInTop20`, `totalLpPct`, `accounts`), `topHolders` (top 10 with `owner`, `pct`, `isPoolOrProgram`, `label`) and its own `verdict` / `riskScore` / `flags` (e.g. `SINGLE_EOA_OVER_25PCT`, `HIGH_TOP10_EOA_CONCENTRATION`, `NO_RECOGNIZED_LP_IN_TOP20`). Treat a holder-risk `BLOCK` (e.g. `SINGLE_EOA_OVER_50PCT`) like a preflight BLOCK.
+Simulate-tx responses return `verdict`, `riskScore`, `flags`, `txVersion`, `feePayer`, `signer`, `programIds` (with labels), `instructionCount`, `altCount`, `dangerousInstructions` (index, program, type, flag, severity, details), `solTransfers` and `simulation` (`ok`, `err`, `unitsConsumed`, `solDeltaLamports`, `solDelta`, `tokenDeltas`, `logsPreview`). Invalid / oversized transactions get HTTP 400 and are not charged.
 
 ## Safety notes
 

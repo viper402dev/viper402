@@ -1,4 +1,4 @@
-import type { Viper402Client, BuildSafeSwapParams, BatchPreflightParams, PreflightParams } from "./index.js";
+import type { Viper402Client, BuildSafeSwapParams, BatchPreflightParams, PreflightParams, SimulateTxParams } from "./index.js";
 
 export type JsonSchema = Record<string, unknown>;
 
@@ -18,7 +18,7 @@ const mint = { type: "string", description: "Base58 Solana SPL or Token-2022 min
 const amountSol = { type: "number", exclusiveMinimum: 0, maximum: 100000, description: "Trade size in SOL used for the price-impact quote (default 1)" };
 const side = { type: "string", enum: ["buy", "sell"], description: "Trade direction (default buy)" };
 
-/** Create the four Viper402 tools bound to a client. */
+/** Create the five Viper402 tools bound to a client. */
 export function createViper402Tools(client: Viper402Client): Viper402Tool[] {
   const preflight: Viper402Tool<PreflightParams> = {
     name: "viper402_preflight",
@@ -38,6 +38,22 @@ export function createViper402Tools(client: Viper402Client): Viper402Tool[] {
     parameters: { type: "object", properties: { mint }, required: ["mint"], additionalProperties: false },
     execute: (args) => client.holderRisk(args.mint),
   };
+  const simulate: Viper402Tool<SimulateTxParams> = {
+    name: "viper402_simulate_tx",
+    description: "Fail-closed pre-sign firewall: call this BEFORE signing any Solana transaction. Decodes the base64 tx (legacy or v0), flags wallet-drainer and takeover instructions (System Assign, SPL SetAuthority, delegate approvals, foreign CloseAccount, unknown programs), simulates it on mainnet and returns the signer's SOL / token balance changes with a SAFE / CAUTION / BLOCK verdict. Never sign BLOCK.",
+    parameters: {
+      type: "object",
+      properties: {
+        transaction: { type: "string", description: "Base64-encoded unsigned or partially-signed Solana transaction" },
+        signer: { ...mint, description: "Wallet to evaluate impact for (default: fee payer)" },
+        expectedProgramIds: { type: "array", items: { ...mint, description: "Program id (base58)" }, maxItems: 64, description: "Programs you expect the tx to invoke; anything else => BLOCK" },
+        maxSolOut: { type: "number", exclusiveMinimum: 0, description: "Max SOL the signer may lose; above it => BLOCK" },
+      },
+      required: ["transaction"],
+      additionalProperties: false,
+    },
+    execute: (args) => client.simulateTx(args),
+  };
   const swap: Viper402Tool<BuildSafeSwapParams> = {
     name: "viper402_build_safe_swap",
     description: "Build an unsigned, simulated Jupiter swap transaction that only builds if the tokens pass the Viper402 safety gate (BLOCK is refused). Returns swapTransactionBase64 for the agent wallet to sign and send; it never signs or sends.",
@@ -56,5 +72,5 @@ export function createViper402Tools(client: Viper402Client): Viper402Tool[] {
     },
     execute: (args) => client.buildSafeSwap(args),
   };
-  return [preflight, batch, holders, swap];
+  return [preflight, batch, holders, simulate, swap];
 }

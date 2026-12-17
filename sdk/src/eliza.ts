@@ -1,4 +1,4 @@
-import type { HolderRiskResult, Viper402Client, PreflightResult, BatchPreflightResult, Side } from "./index.js";
+import type { HolderRiskResult, Viper402Client, PreflightResult, BatchPreflightResult, Side, SimulateTxResult } from "./index.js";
 
 /** Minimal structural types compatible with ElizaOS (@elizaos/core) Plugin / Action, so no peer dependency is needed. */
 export interface ElizaMemoryLike { content?: { text?: string; [k: string]: unknown }; [k: string]: unknown; }
@@ -43,7 +43,14 @@ async function fail(callback: ElizaCallback | undefined, e: unknown, action: str
   return { success: false, text: "Viper402 error: " + error, error };
 }
 
-/** ElizaOS plugin with VIPER402_PREFLIGHT, VIPER402_BATCH_PREFLIGHT, VIPER402_HOLDER_RISK and VIPER402_BUILD_SAFE_SWAP actions. */
+const B64_TX = /[A-Za-z0-9+/]{120,}={0,2}/;
+function txIn(message: ElizaMemoryLike, options?: Record<string, unknown>): string | undefined {
+  if (typeof options?.transaction === "string") return options.transaction;
+  const m = String(message?.content?.text ?? "").match(B64_TX);
+  return m ? m[0] : undefined;
+}
+
+/** ElizaOS plugin with VIPER402_PREFLIGHT, VIPER402_BATCH_PREFLIGHT, VIPER402_HOLDER_RISK, VIPER402_SIMULATE_TX and VIPER402_BUILD_SAFE_SWAP actions. */
 export function createViper402ElizaPlugin(client: Viper402Client): ElizaPlugin {
   const preflight: ElizaAction = {
     name: "VIPER402_PREFLIGHT",
@@ -128,10 +135,30 @@ export function createViper402ElizaPlugin(client: Viper402Client): ElizaPlugin {
       { name: "{{agent}}", content: { text: "Building a safety-gated swap with Viper402.", actions: ["VIPER402_BUILD_SAFE_SWAP"] } },
     ]],
   };
+  const simulate: ElizaAction = {
+    name: "VIPER402_SIMULATE_TX",
+    similes: ["CHECK_TRANSACTION", "SIMULATE_TRANSACTION", "PRE_SIGN_CHECK", "TX_FIREWALL", "IS_TX_SAFE"],
+    description: "Before signing a Solana transaction, run it through the Viper402 fail-closed firewall: drainer / takeover detection plus mainnet simulation with SOL and token deltas. Never sign BLOCK.",
+    validate: async (_r, message, _s) => Boolean(txIn(message)),
+    handler: async (_r, message, _s, options, callback) => {
+      try {
+        const transaction = txIn(message, options);
+        if (!transaction) return fail(callback, new Error("no base64 Solana transaction found in the message"), "VIPER402_SIMULATE_TX");
+        const maxSolOut = Number(options?.maxSolOut);
+        const r: SimulateTxResult = await client.simulateTx({ transaction, maxSolOut: Number.isFinite(maxSolOut) && maxSolOut > 0 ? maxSolOut : undefined });
+        const text = "Tx firewall: " + r.verdict + " (risk " + r.riskScore + "/100)" + (r.simulation.solDelta !== null ? ", signer SOL " + r.simulation.solDelta : "") + (r.flags.length ? " - " + r.flags.slice(0, 6).join(", ") : "") + (r.verdict === "BLOCK" ? ". Do NOT sign." : "");
+        return respond(callback, text, r, "VIPER402_SIMULATE_TX");
+      } catch (e) { return fail(callback, e, "VIPER402_SIMULATE_TX"); }
+    },
+    examples: [[
+      { name: "{{user1}}", content: { text: "Is this transaction safe to sign? AQAAAAAA...base64..." } },
+      { name: "{{agent}}", content: { text: "Running it through the Viper402 pre-sign firewall.", actions: ["VIPER402_SIMULATE_TX"] } },
+    ]],
+  };
   return {
     name: "viper402",
-    description: "Viper402 pre-trade token safety (SAFE / CAUTION / BLOCK) and safety-gated Jupiter swap building for Solana agents, paid per call in USDC over x402.",
-    actions: [preflight, batch, holders, swap],
+    description: "Viper402 pre-trade token safety (SAFE / CAUTION / BLOCK), pre-sign transaction firewall and safety-gated Jupiter swap building for Solana agents, paid per call in USDC over x402.",
+    actions: [preflight, batch, holders, simulate, swap],
     providers: [],
     evaluators: [],
   };

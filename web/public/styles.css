@@ -300,3 +300,17 @@ pre code{font-size:inherit;color:inherit}
 .hr-holders{margin-top:20px}
 .hr-holders .bt-table-wrap{margin-top:10px}
 @media (max-width:640px){.fields-hr{grid-template-columns:1fr}}
+
+/* simulate-tx tester */
+#st-form textarea{width:100%;min-height:110px;resize:vertical;font-family:var(--mono);font-size:.74rem;line-height:1.5;color:var(--text);background:#05070D;border:1px solid var(--line);border-radius:10px;padding:10px 12px;word-break:break-all}
+#st-form textarea:focus{outline:none;border-color:var(--line2)}
+#st-form .field-tx{margin-top:14px}
+#st-form .field-tx label,#st-form .fields-st label{display:block;font-size:.8rem;color:var(--muted);margin-bottom:6px}
+.fields-st{display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap;margin-top:12px}
+.fields-st .field{flex:1 1 180px}
+.st-section{margin-top:14px}
+.st-programs{margin-top:10px}
+.hr-pill.st-crit{color:#FFB3C1;border-color:rgba(255,77,109,.45);background:rgba(255,77,109,.1)}
+.bt-table .st-neg{color:#FFB3C1}
+.st-table code{font-size:.76rem}
+.st-table:has(#st-danger) th{text-align:left}

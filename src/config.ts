@@ -20,7 +20,7 @@ export const USDC_MINT: Record<SolanaCaip2, string> = {
 };
 
 export const SERVICE_NAME = "Viper402";
-export const VERSION = "1.2.0";
+export const VERSION = "1.3.0";
 
 export interface Env {
   RATE_LIMITER: DurableObjectNamespace<RateLimiterDO>;
@@ -87,7 +87,7 @@ export interface Config {
   serviceName: string;
   preflightBudgetMs: number;
   swapTimeoutMs: number;
-  priceUsd: { preflight: string; buildSafeSwap: string; batchPreflight: string; holderRisk: string };
+  priceUsd: { preflight: string; buildSafeSwap: string; batchPreflight: string; holderRisk: string; simulateTx: string };
 }
 
 const memo = new WeakMap<object, Config>();
@@ -137,7 +137,7 @@ export function loadConfig(env: Env, requestUrl?: string): Config {
     serviceName: env.SERVICE_NAME?.trim() || SERVICE_NAME,
     preflightBudgetMs: int(env.PREFLIGHT_BUDGET_MS, 900),
     swapTimeoutMs: int(env.SWAP_TIMEOUT_MS, 4000),
-    priceUsd: { preflight: "$0.01", buildSafeSwap: "$0.015", batchPreflight: "$0.04", holderRisk: "$0.025" },
+    priceUsd: { preflight: "$0.01", buildSafeSwap: "$0.015", batchPreflight: "$0.04", holderRisk: "$0.025", simulateTx: "$0.02" },
   };
   if (env.PUBLIC_BASE_URL) memo.set(env, cfg); // only memoize when base URL doesn't depend on the request
   return cfg;

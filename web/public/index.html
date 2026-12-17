@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Viper402 — Solana x402 V2 Pre-Trade Safety &amp; Swap Routing API + MCP Server</title>
-  <meta name="description" content="Viper402 preflights Solana tokens for AI agents: Token-2022 traps, holder concentration, pre-simulated Jupiter swaps. Pay per call in USDC via x402 V2.">
+  <meta name="description" content="Viper402 preflights Solana tokens for AI agents: Token-2022 traps, holder concentration, a pre-sign transaction firewall and pre-simulated Jupiter swaps. Pay per call in USDC via x402 V2.">
   <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
   <meta name="theme-color" content="#07090F">
   <meta name="color-scheme" content="dark">
@@ -15,7 +15,7 @@
   <meta property="og:site_name" content="Viper402">
   <meta property="og:url" content="https://viper402.dev/">
   <meta property="og:title" content="Viper402 — Solana x402 V2 Pre-Trade Safety &amp; Swap Routing API + MCP Server">
-  <meta property="og:description" content="Pre-trade safety and swap routing for autonomous Solana agents. Token-2022 trap detection, holder concentration, pre-simulated Jupiter swaps. Pay per call in USDC via x402 V2, no API keys.">
+  <meta property="og:description" content="Pre-trade safety and swap routing for autonomous Solana agents. Token-2022 trap detection, holder concentration, pre-sign transaction firewall, pre-simulated Jupiter swaps. Pay per call in USDC via x402 V2, no API keys.">
   <meta property="og:image" content="https://viper402.dev/og-image.png">
   <meta property="og:image:secure_url" content="https://viper402.dev/og-image.png">
   <meta property="og:image:type" content="image/png">
@@ -26,7 +26,7 @@
 
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Viper402 — Solana x402 V2 Pre-Trade Safety &amp; Swap Routing API + MCP Server">
-  <meta name="twitter:description" content="Pre-trade safety and swap routing for autonomous Solana agents. Token-2022 trap detection, holder concentration, pre-simulated Jupiter swaps. Pay per call in USDC via x402 V2.">
+  <meta name="twitter:description" content="Pre-trade safety and swap routing for autonomous Solana agents. Token-2022 trap detection, holder concentration, pre-sign transaction firewall, pre-simulated Jupiter swaps. Pay per call in USDC via x402 V2.">
   <meta name="twitter:image" content="https://viper402.dev/og-image.png">
   <meta name="twitter:image:alt" content="Viper402 cyber-viper logo beside the Viper402 wordmark and tagline Solana x402 V2 Pre-Trade Token Safety &amp; Swap Routing API">
 
@@ -84,7 +84,8 @@
           "Pre-simulated unsigned Jupiter swap transactions",
           "x402 V2 pay-per-call in USDC on Solana, no API keys",
           "Top-holder, whale and LP concentration risk with DEX pools and protocol vaults excluded",
-          "MCP server with preflight_token, batch_preflight_tokens, holder_risk and build_safe_swap tools"
+          "Fail-closed pre-sign Solana transaction firewall: drainer and takeover detection (System Assign, SPL SetAuthority, delegate approvals) plus mainnet simulation with SOL and token deltas",
+          "MCP server with preflight_token, batch_preflight_tokens, holder_risk, simulate_tx and build_safe_swap tools"
         ],
         "offers": [
           {
@@ -112,6 +113,15 @@
             "price": "0.025",
             "priceCurrency": "USD",
             "url": "https://api.viper402.dev/v1/holder-risk",
+            "availability": "https://schema.org/InStock"
+          },
+          {
+            "@type": "Offer",
+            "name": "POST /v1/simulate-tx",
+            "description": "Fail-closed pre-sign transaction firewall: drainer and takeover instruction detection plus mainnet simulation with signer SOL and token deltas",
+            "price": "0.02",
+            "priceCurrency": "USD",
+            "url": "https://api.viper402.dev/v1/simulate-tx",
             "availability": "https://schema.org/InStock"
           },
           {
@@ -167,7 +177,7 @@
           {
             "@type": "Question",
             "name": "How do I connect Viper402 to Claude, Cursor, elizaOS or Solana Agent Kit?",
-            "acceptedAnswer": { "@type": "Answer", "text": "Use the viper402-mcp MCP server, which exposes the preflight_token, batch_preflight_tokens, holder_risk and build_safe_swap tools over stdio and can be configured in any MCP client. Agents that speak HTTP can call the REST endpoints directly and handle x402 payments with @x402/fetch and @x402/svm." }
+            "acceptedAnswer": { "@type": "Answer", "text": "Use the viper402-mcp MCP server, which exposes the preflight_token, batch_preflight_tokens, holder_risk, simulate_tx and build_safe_swap tools over stdio and can be configured in any MCP client. Agents that speak HTTP can call the REST endpoints directly and handle x402 payments with @x402/fetch and @x402/svm." }
           }
         ]
       }
@@ -203,7 +213,7 @@
       <span class="sb-sep" aria-hidden="true"></span>
       <span class="sb-item" title="Round-trip latency from your browser to the Cloudflare edge (GET /health)"><span class="sb-label">Latency</span> <b id="sb-latency">— ms</b></span>
       <span class="sb-sep" aria-hidden="true"></span>
-      <span class="sb-item sb-endpoints"><b>4</b> paid endpoints <span class="sb-muted">(x402 V2 · Solana USDC)</span></span>
+      <span class="sb-item sb-endpoints"><b>5</b> paid endpoints <span class="sb-muted">(x402 V2 · Solana USDC)</span></span>
       <a class="sb-link" href="https://api.viper402.dev/health" target="_blank" rel="noopener">api.viper402.dev/health <span aria-hidden="true">↗</span></a>
     </div>
   </div>
@@ -235,13 +245,14 @@
         <div class="section-head">
           <p class="kicker">Live Tester</p>
           <h2 id="tester-title">Run a real mainnet preflight</h2>
-          <p>This calls <code>POST https://api.viper402.dev/v1/preflight</code>, <code>/v1/batch-preflight</code> or <code>/v1/holder-risk</code> straight from your browser using the free tier. Check one mint, scan a watchlist of up to 10 in one call, or break down who actually holds a token.</p>
+          <p>This calls <code>POST https://api.viper402.dev/v1/preflight</code>, <code>/v1/batch-preflight</code>, <code>/v1/holder-risk</code> or <code>/v1/simulate-tx</code> straight from your browser using the free tier. Check one mint, scan a watchlist of up to 10 in one call, break down who actually holds a token, or firewall a transaction before it is signed.</p>
         </div>
 
         <div class="tabs" role="tablist" aria-label="Tester mode">
           <button type="button" class="tab" role="tab" id="tab-single" aria-controls="panel-single" aria-selected="true">Single Mint <code>/v1/preflight</code></button>
           <button type="button" class="tab" role="tab" id="tab-batch" aria-controls="panel-batch" aria-selected="false" tabindex="-1">Batch Scan <code>/v1/batch-preflight</code></button>
           <button type="button" class="tab" role="tab" id="tab-holders" aria-controls="panel-holders" aria-selected="false" tabindex="-1">Holder Risk <code>/v1/holder-risk</code></button>
+          <button type="button" class="tab" role="tab" id="tab-simulate" aria-controls="panel-simulate" aria-selected="false" tabindex="-1">Simulate Tx <code>/v1/simulate-tx</code></button>
         </div>
 
         <div class="tester" id="panel-single" role="tabpanel" aria-labelledby="tab-single">
@@ -426,6 +437,80 @@ JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN</textarea>
             <div class="result-error" id="hr-error" hidden></div>
           </div>
         </div>
+        <div class="tester" id="panel-simulate" role="tabpanel" aria-labelledby="tab-simulate" hidden>
+          <form class="tester-form" id="st-form" novalidate>
+            <div class="quick" role="group" aria-label="Simulate tx presets">
+              <button type="button" class="chip st-preset" id="st-preset-safe" data-tx="AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAIDJhb5IXQrUixrI/HPzAjZ6eG12AqpXBcTModgBI++o5wDBkZv5SEXMv/srbpyw5vnvIzlu8X3EmssQ5s6QAAAAAVKU1qZKSEGTSTocWDaOHx8NbXdvJK7geQfqEBBBUSNAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADAQAFAmDqAAABAAkD6AMAAAAAAAACAQASVmlwZXI0MDIgc2FmZSBtZW1v">Safe Memo Tx</button>
+              <button type="button" class="chip chip-warn st-preset" id="st-preset-drain" data-tx="AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAMFJhb5IXQrUixrI/HPzAjZ6eG12AqpXBcTModgBI++o5wbxP0lkGYwueOK7cTE0FhCg0oMY7YmPj5h36iOsVjDcQMGRm/lIRcy/+ytunLDm+e8jOW7xfcSayxDmzpAAAAABt324ddloZPZy+FGzut5rBy0he1fWzeROoz1hX7/AKkAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAwIABQJg6gAAAwIBACMGAgHzI6hOLG5/rLEMBSEMxkCWhtMDQ/L7gNTld/fjms76ZgQBACQBAAAA8yOoTixuf6yxDAUhDMZAlobTA0Py+4DU5Xf345rO+mY=">Drain Attempt <small>SetAuthority + Assign</small></button>
+            </div>
+            <div class="field field-tx">
+              <label for="st-tx">Base64 unsigned / partially-signed transaction (legacy or v0)</label>
+              <textarea id="st-tx" name="transaction" rows="5" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="Paste a base64 Solana transaction your agent is about to sign">AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAIDJhb5IXQrUixrI/HPzAjZ6eG12AqpXBcTModgBI++o5wDBkZv5SEXMv/srbpyw5vnvIzlu8X3EmssQ5s6QAAAAAVKU1qZKSEGTSTocWDaOHx8NbXdvJK7geQfqEBBBUSNAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADAQAFAmDqAAABAAkD6AMAAAAAAAACAQASVmlwZXI0MDIgc2FmZSBtZW1v</textarea>
+            </div>
+            <div class="fields fields-st">
+              <div class="field">
+                <label for="st-max">Max SOL out <small>(optional)</small></label>
+                <input id="st-max" name="maxSolOut" type="number" min="0" step="any" inputmode="decimal" placeholder="e.g. 0.5">
+              </div>
+              <button class="btn btn-primary run" id="st-run" type="submit">Simulate Tx</button>
+            </div>
+          </form>
+
+          <div class="result" id="st-result" aria-live="polite">
+            <div class="result-empty" id="st-empty">
+              <p>Firewall results show up here: verdict, risk score, dangerous instructions, invoked programs and the signer's simulated SOL &amp; token balance changes.</p>
+            </div>
+            <div class="result-body" id="st-body" hidden>
+              <div class="result-top">
+                <span class="verdict" id="st-verdict">—</span>
+                <div class="score">
+                  <div class="score-label"><span>Risk score</span><b id="st-score-num">0</b><span>/ 100</span></div>
+                  <div class="bar" role="meter" aria-label="Transaction risk score" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="st-score-meter"><i id="st-score-bar"></i></div>
+                </div>
+                <div class="latency" id="st-latency"></div>
+              </div>
+              <dl class="metrics">
+                <div><dt>Simulation</dt><dd id="st-sim">—</dd></div>
+                <div><dt>Signer SOL change</dt><dd id="st-sol">—</dd></div>
+                <div><dt>Compute units</dt><dd id="st-cu">—</dd></div>
+                <div><dt>Tx version / instructions</dt><dd id="st-ver">—</dd></div>
+                <div><dt>Lookup tables</dt><dd id="st-alt">—</dd></div>
+                <div><dt>Signer</dt><dd id="st-signer">—</dd></div>
+              </dl>
+              <div class="flags-wrap">
+                <h3>Flags</h3>
+                <ul class="flags" id="st-flags"></ul>
+              </div>
+              <details class="raw st-section" open>
+                <summary>Dangerous instructions</summary>
+                <div class="bt-table-wrap">
+                  <table class="bt-table st-table">
+                    <thead><tr><th scope="col">#</th><th scope="col">Instruction</th><th scope="col">Program</th><th scope="col">Flag</th><th scope="col">Severity</th></tr></thead>
+                    <tbody id="st-danger"></tbody>
+                  </table>
+                </div>
+              </details>
+              <details class="raw st-section" open>
+                <summary>Invoked programs</summary>
+                <ul class="flags st-programs" id="st-programs"></ul>
+              </details>
+              <details class="raw st-section" open>
+                <summary>Token balance changes (signer)</summary>
+                <div class="bt-table-wrap">
+                  <table class="bt-table st-table">
+                    <thead><tr><th scope="col">Token account</th><th scope="col">Mint</th><th scope="col">Before</th><th scope="col">After</th><th scope="col">Change</th></tr></thead>
+                    <tbody id="st-tokens"></tbody>
+                  </table>
+                </div>
+              </details>
+              <details class="raw">
+                <summary>Show raw JSON</summary>
+                <pre><code id="st-raw-json"></code></pre>
+              </details>
+            </div>
+            <div class="result-error" id="st-error" hidden></div>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -433,7 +518,7 @@ JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN</textarea>
       <div class="wrap">
         <div class="section-head">
           <p class="kicker">Endpoints</p>
-          <h2 id="endpoints-title">Four calls between your agent and a bad trade</h2>
+          <h2 id="endpoints-title">Five calls between your agent and a bad trade</h2>
           <p>Base URL <code>https://api.viper402.dev</code>. All paid endpoints accept JSON and answer with JSON.</p>
         </div>
 
@@ -506,6 +591,28 @@ JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN</textarea>
 
           <article class="card card-alt">
             <div class="card-head">
+              <h3><span class="method">POST</span> /v1/simulate-tx</h3>
+              <p class="price"><b>$0.02</b> USDC <span>/ call</span></p>
+            </div>
+            <p>A fail-closed firewall that checks any transaction <em>before</em> your agent signs it.</p>
+            <ul class="ticks">
+              <li>Decodes base64 legacy &amp; v0 transactions, resolving Address Lookup Tables</li>
+              <li>Blocks drainer &amp; takeover patterns: System <code>Assign</code>, SPL <code>SetAuthority</code>, delegate approvals, foreign <code>CloseAccount</code></li>
+              <li>Labels every invoked program; flags unknown ones and anything outside your <code>expectedProgramIds</code></li>
+              <li>Mainnet <code>simulateTransaction</code>: exact signer SOL &amp; token deltas, owner / delegate changes</li>
+              <li><code>maxSolOut</code> cap, and any simulation error returns <strong>BLOCK</strong></li>
+              <li>Invalid or oversized transactions get HTTP 400 and are never charged</li>
+            </ul>
+            <div class="code">
+              <div class="code-bar"><span>curl</span><button type="button" class="copy" data-copy="curl-simulate">Copy</button></div>
+              <pre><code id="curl-simulate">curl -s -X POST https://api.viper402.dev/v1/simulate-tx \
+  -H 'content-type: application/json' \
+  -d '{"transaction":"&lt;base64 unsigned tx&gt;","maxSolOut":0.5}'</code></pre>
+            </div>
+          </article>
+
+          <article class="card">
+            <div class="card-head">
               <h3><span class="method">POST</span> /v1/build-safe-swap</h3>
               <p class="price"><b>$0.015</b> USDC <span>/ call</span></p>
             </div>
@@ -545,7 +652,7 @@ JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN</textarea>
         <div class="section-head">
           <p class="kicker">MCP Server</p>
           <h2 id="mcp-title">Plug Viper402 into your agent stack</h2>
-          <p><code>viper402-mcp</code> is a stdio MCP server with four tools: <code>preflight_token</code> ($0.01), <code>batch_preflight_tokens</code> ($0.04, up to 10 mints), <code>holder_risk</code> ($0.025) and <code>build_safe_swap</code> ($0.015). It works with Claude Code, Cursor, and any MCP-compatible host such as elizaOS or a Solana Agent Kit agent. Without <code>SOLANA_PRIVATE_KEY</code> it opts in to the free tier automatically.</p>
+          <p><code>viper402-mcp</code> is a stdio MCP server with five tools: <code>preflight_token</code> ($0.01), <code>batch_preflight_tokens</code> ($0.04, up to 10 mints), <code>holder_risk</code> ($0.025), <code>simulate_tx</code> ($0.02, pre-sign firewall) and <code>build_safe_swap</code> ($0.015). It works with Claude Code, Cursor, and any MCP-compatible host such as elizaOS or a Solana Agent Kit agent. Without <code>SOLANA_PRIVATE_KEY</code> it opts in to the free tier automatically.</p>
         </div>
 
         <div class="grid-2 grid-quick">
@@ -606,7 +713,7 @@ console.log(await res.json());</code></pre>
         <div class="sdk" id="sdk">
           <div class="sdk-copy">
             <h3>TypeScript SDK: <code>viper402-sdk</code></h3>
-            <p>Zero-dependency client with <code>preflight</code>, <code>batchPreflight</code>, <code>holderRisk</code>, <code>buildSafeSwap</code> and <code>health</code>. Pass an <code>@x402/fetch</code> payment wrapper for automatic USDC payments, and plug in the ready-made Solana Agent Kit / Vercel AI SDK / LangChain tools (<code>viper402-sdk/tools</code>) or the ElizaOS plugin (<code>viper402-sdk/eliza</code>). <a href="https://www.npmjs.com/package/viper402-sdk" target="_blank" rel="noopener">View on npm</a>.</p>
+            <p>Zero-dependency client with <code>preflight</code>, <code>batchPreflight</code>, <code>holderRisk</code>, <code>simulateTx</code>, <code>buildSafeSwap</code> and <code>health</code>. Pass an <code>@x402/fetch</code> payment wrapper for automatic USDC payments, and plug in the ready-made Solana Agent Kit / Vercel AI SDK / LangChain tools (<code>viper402-sdk/tools</code>) or the ElizaOS plugin (<code>viper402-sdk/eliza</code>). <a href="https://www.npmjs.com/package/viper402-sdk" target="_blank" rel="noopener">View on npm</a>.</p>
             <div class="code">
               <div class="code-bar"><span>install</span><button type="button" class="copy" data-copy="sdk-install">Copy</button></div>
               <pre><code id="sdk-install">npm i viper402-sdk</code></pre>
@@ -679,7 +786,7 @@ const plugin = createViper402ElizaPlugin(viper);  // ElizaOS</code></pre>
           </details>
           <details>
             <summary><h3>How do I connect Viper402 to Claude, Cursor, elizaOS or Solana Agent Kit?</h3></summary>
-            <p>Use the <code>viper402-mcp</code> MCP server, which exposes the <code>preflight_token</code>, <code>batch_preflight_tokens</code> and <code>build_safe_swap</code> tools over stdio and can be configured in any MCP client. Agents that speak HTTP can call the REST endpoints directly and handle x402 payments with <code>@x402/fetch</code> and <code>@x402/svm</code>.</p>
+            <p>Use the <code>viper402-mcp</code> MCP server, which exposes the <code>preflight_token</code>, <code>batch_preflight_tokens</code>, <code>holder_risk</code>, <code>simulate_tx</code> and <code>build_safe_swap</code> tools over stdio and can be configured in any MCP client. Agents that speak HTTP can call the REST endpoints directly and handle x402 payments with <code>@x402/fetch</code> and <code>@x402/svm</code>.</p>
           </details>
         </div>
       </div>

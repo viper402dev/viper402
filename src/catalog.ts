@@ -245,6 +245,68 @@ export const holderRiskExample = {
   latencyMs: 420,
 };
 
+export const simulateTxInputSchema = {
+  type: "object",
+  required: ["transaction"],
+  properties: {
+    transaction: { type: "string", description: "Base64-encoded unsigned or partially-signed Solana transaction (legacy or v0, max 1232 bytes)" },
+    signer: { type: "string", description: "Base58 wallet to evaluate impact for (defaults to the transaction fee payer)" },
+    expectedProgramIds: { type: "array", items: { type: "string" }, maxItems: 64, description: "Programs you expect the tx to invoke; any other program (except ComputeBudget / Memo) => UNEXPECTED_PROGRAM (BLOCK)" },
+    maxSolOut: { type: "number", exclusiveMinimum: 0, description: "Max SOL the signer may lose in simulation; above it => EXCEEDS_MAX_SOL_OUT (BLOCK)" },
+  },
+  additionalProperties: false,
+} as const;
+
+export const simulateTxOutputSchema = {
+  type: "object",
+  required: ["verdict", "riskScore", "flags", "txVersion", "feePayer", "signer", "programIds", "instructionCount", "altCount", "dangerousInstructions", "simulation", "latencyMs"],
+  properties: {
+    verdict: { type: "string", enum: ["SAFE", "CAUTION", "BLOCK"] },
+    riskScore: { type: "integer", minimum: 0, maximum: 100 },
+    flags: { type: "array", items: { type: "string" } },
+    txVersion: { enum: ["legacy", 0] },
+    feePayer: { type: "string" },
+    signer: { type: "string" },
+    programIds: { type: "array", items: { type: "object", properties: { programId: { type: "string" }, label: { type: ["string", "null"] }, known: { type: "boolean" } } } },
+    instructionCount: { type: "integer" },
+    altCount: { type: "integer" },
+    dangerousInstructions: {
+      type: "array",
+      items: { type: "object", properties: { index: { type: "integer" }, programId: { type: "string" }, program: { type: "string" }, type: { type: "string" }, flag: { type: "string" }, severity: { type: "string", enum: ["info", "medium", "high", "critical"] }, details: { type: "object" } } },
+    },
+    solTransfers: { type: "array", items: { type: "object", properties: { index: { type: "integer" }, type: { type: "string" }, from: { type: "string" }, to: { type: "string" }, lamports: { type: "string" }, sol: { type: "number" } } } },
+    simulation: {
+      type: "object",
+      properties: {
+        ok: { type: "boolean" },
+        err: {},
+        unitsConsumed: { type: ["integer", "null"] },
+        solDeltaLamports: { type: ["string", "null"] },
+        solDelta: { type: ["number", "null"] },
+        tokenDeltas: { type: "array", items: { type: "object", properties: { tokenAccount: { type: "string" }, mint: { type: "string" }, owner: { type: "string" }, preAmount: { type: "string" }, postAmount: { type: "string" }, delta: { type: "string" } } } },
+        logsPreview: { type: "array", items: { type: "string" } },
+      },
+    },
+    latencyMs: { type: "integer" },
+  },
+} as const;
+
+export const simulateTxExample = {
+  verdict: "BLOCK",
+  riskScore: 100,
+  flags: ["SPL_SET_AUTHORITY"],
+  txVersion: "legacy",
+  feePayer: "<wallet>",
+  signer: "<wallet>",
+  programIds: [{ programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", label: "SPL Token", known: true }],
+  instructionCount: 1,
+  altCount: 0,
+  dangerousInstructions: [{ index: 0, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", program: "SPL Token", type: "SetAuthority", flag: "SPL_SET_AUTHORITY", severity: "critical", details: { account: "<token account>", currentAuthority: "<wallet>", authorityType: "AccountOwner", newAuthority: "<attacker>" } }],
+  solTransfers: [],
+  simulation: { ok: true, err: null, unitsConsumed: 2900, solDeltaLamports: "-5000", solDelta: -0.000005, tokenDeltas: [], logsPreview: ["Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA invoke [1]", "Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA success"] },
+  latencyMs: 180,
+};
+
 export function discoveryDocument(config: Config) {
   const base = config.publicBaseUrl;
   const endpoints = [
@@ -274,6 +336,15 @@ export function discoveryDocument(config: Config) {
       inputSchema: holderRiskInputSchema,
       outputSchema: holderRiskOutputSchema,
       example: { input: { mint: holderRiskExample.mint }, output: holderRiskExample },
+    },
+    {
+      resource: base + "/v1/simulate-tx",
+      method: "POST",
+      description: "Fail-closed pre-sign transaction firewall: decodes a base64 legacy or v0 Solana transaction (Address Lookup Tables resolved), flags wallet-drainer and takeover instructions (System Assign, SPL SetAuthority, delegate approvals, foreign-destination CloseAccount, burns, unknown / unexpected programs), simulates it on mainnet and returns exact signer SOL and token deltas with a SAFE/CAUTION/BLOCK verdict. Any simulation error => BLOCK.",
+      price: config.priceUsd.simulateTx,
+      inputSchema: simulateTxInputSchema,
+      outputSchema: simulateTxOutputSchema,
+      example: { input: { transaction: "<base64 unsigned Solana transaction>", maxSolOut: 0.5 }, output: simulateTxExample },
     },
     {
       resource: base + "/v1/build-safe-swap",
@@ -370,6 +441,7 @@ export function openApiDocument(config: Config) {
         "POST /v1/preflight with a JSON body {\"mint\":\"<SPL or Token-2022 mint>\"} to get a SAFE/CAUTION/BLOCK verdict, risk score, flags, and recommended slippage and priority fee ($0.01 USDC). " +
         "POST /v1/batch-preflight with {\"mints\":[\"<mint>\", ...]} (1 to 10 mints) to preflight a whole watchlist in one call and get per-mint verdicts plus SAFE/CAUTION/BLOCK/ERROR counts ($0.04 USDC). " +
         "POST /v1/holder-risk with {\"mint\":\"<mint>\"} to get top-holder, whale and LP concentration (raw and excluding DEX pools / protocol vaults), top 10 holders with labels, and a SAFE/CAUTION/BLOCK verdict ($0.025 USDC). " +
+        "POST /v1/simulate-tx with {\"transaction\":\"<base64 unsigned Solana tx>\"} (optional signer, expectedProgramIds, maxSolOut) BEFORE signing any transaction to get a fail-closed SAFE/CAUTION/BLOCK verdict: drainer / takeover instruction flags, invoked programs with labels, and mainnet-simulated signer SOL and token deltas ($0.02 USDC). " +
         "POST /v1/build-safe-swap with {\"userPublicKey\",\"inputMint\",\"outputMint\",\"amountLamports\"} to get a preflight-gated, simulated unsigned Jupiter swap transaction ($0.015 USDC). " +
         "By default, unpaid /v1/* calls receive HTTP 402 with a base64 x402 V2 challenge in the PAYMENT-REQUIRED header. Retry with the signed payment in the PAYMENT-SIGNATURE header. " +
         "An optional free tier of 15 calls/day per IP is opt-in: send the header X-Viper402-Free-Tier: 1 (or true), or add ?free=1 (or ?free=true); once it is used up, those calls also receive HTTP 402. " +
@@ -407,6 +479,15 @@ export function openApiDocument(config: Config) {
         holderRiskInputSchema,
         holderRiskOutputSchema,
         holderRiskExample,
+      ),
+      "/v1/simulate-tx": paid(
+        "simulate_tx",
+        "Fail-closed Solana pre-sign transaction firewall",
+        "Decodes a base64 legacy or v0 Solana transaction (Address Lookup Tables resolved), flags wallet-drainer and takeover instructions (System Assign, SPL SetAuthority, delegate approvals, foreign-destination CloseAccount, burns, unknown / unexpected programs), simulates it on mainnet (sigVerify off, blockhash replaced) and returns exact signer SOL and token deltas with a SAFE/CAUTION/BLOCK verdict. Any simulation error => BLOCK.",
+        config.priceUsd.simulateTx,
+        simulateTxInputSchema,
+        simulateTxOutputSchema,
+        simulateTxExample,
       ),
       "/v1/build-safe-swap": paid(
         "build_safe_swap",

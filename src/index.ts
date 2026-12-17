@@ -6,11 +6,12 @@ import { bazaarResourceServerExtension, declareDiscoveryExtension } from "@x402/
 import { ZodError } from "zod";
 import { buildFacilitatorClients } from "./facilitator.js";
 import { loadConfig, VERSION, type Config, type Env } from "./config.js";
-import { batchExample, batchInputSchema, batchOutputSchema, discoveryDocument, holderRiskExample, holderRiskInputSchema, holderRiskOutputSchema, openApiDocument, preflightExample, preflightInputSchema, preflightOutputSchema, swapExample, swapInputSchema, swapOutputSchema } from "./catalog.js";
+import { batchExample, batchInputSchema, batchOutputSchema, discoveryDocument, holderRiskExample, holderRiskInputSchema, holderRiskOutputSchema, openApiDocument, simulateTxExample, simulateTxInputSchema, simulateTxOutputSchema, preflightExample, preflightInputSchema, preflightOutputSchema, swapExample, swapInputSchema, swapOutputSchema } from "./catalog.js";
 import { claimNonce, clientIp, freeTierKey, freeTierStub } from "./services/limiter.js";
 import { runPreflight } from "./services/preflight.js";
 import { runBatchPreflight } from "./services/batchPreflight.js";
 import { HolderRiskInputError, runHolderRisk } from "./services/holderRisk.js";
+import { runSimulateTx, SimulateTxInputError } from "./services/simulateTx.js";
 import { buildSafeSwap, SwapBlockedError } from "./services/swapBuilder.js";
 import { UpstreamError } from "./services/upstream.js";
 
@@ -113,6 +114,7 @@ app.get("/health", (c) => {
       { method: "POST", path: "/v1/preflight", price: cfg.priceUsd.preflight },
       { method: "POST", path: "/v1/batch-preflight", price: cfg.priceUsd.batchPreflight },
       { method: "POST", path: "/v1/holder-risk", price: cfg.priceUsd.holderRisk },
+      { method: "POST", path: "/v1/simulate-tx", price: cfg.priceUsd.simulateTx },
       { method: "POST", path: "/v1/build-safe-swap", price: cfg.priceUsd.buildSafeSwap },
     ],
   });
@@ -173,6 +175,19 @@ function getPaywall(cfg: Config): MiddlewareHandler | null {
           input: { mint: holderRiskExample.mint },
           inputSchema: holderRiskInputSchema as unknown as Record<string, unknown>,
           output: { example: holderRiskExample, schema: holderRiskOutputSchema as unknown as Record<string, unknown> },
+        }),
+      },
+      "POST /v1/simulate-tx": {
+        accepts: accept(cfg.priceUsd.simulateTx),
+        description: "Fail-closed Solana pre-sign transaction firewall: decodes a base64 legacy/v0 tx (ALTs resolved), flags drainer & takeover instructions (System Assign, SPL SetAuthority, delegate approvals, foreign CloseAccount), simulates on mainnet and returns SOL/token deltas with a SAFE/CAUTION/BLOCK verdict",
+        mimeType: "application/json",
+        serviceName: cfg.serviceName,
+        tags: ["solana", "security", "simulation", "wallet", "agents", "firewall"],
+        extensions: declareDiscoveryExtension({
+          bodyType: "json",
+          input: { transaction: "<base64 unsigned Solana transaction>", maxSolOut: 0.5 },
+          inputSchema: simulateTxInputSchema as unknown as Record<string, unknown>,
+          output: { example: simulateTxExample, schema: simulateTxOutputSchema as unknown as Record<string, unknown> },
         }),
       },
       "POST /v1/build-safe-swap": {
@@ -260,6 +275,12 @@ app.post("/v1/holder-risk", async (c) => {
   return c.json(await runHolderRisk(c.get("cfg"), body));
 });
 
+app.post("/v1/simulate-tx", async (c) => {
+  const body = await c.req.json().catch(() => null);
+  if (!body || typeof body !== "object" || Array.isArray(body)) return c.json({ error: "INVALID_JSON" }, 400);
+  return c.json(await runSimulateTx(c.get("cfg"), body));
+});
+
 app.post("/v1/build-safe-swap", async (c) => {
   const body = await c.req.json().catch(() => null);
   if (!body) return c.json({ error: "INVALID_JSON" }, 400);
@@ -274,6 +295,7 @@ app.notFound((c) => c.json({ error: "NOT_FOUND", catalog: new URL(c.req.url).ori
 app.onError((err, c) => {
   if (err instanceof ZodError) return c.json({ error: "INVALID_REQUEST", issues: err.issues.map((i) => ({ path: i.path.join("."), message: i.message })) }, 400);
   if (err instanceof SwapBlockedError) return c.json(err.body, err.status);
+  if (err instanceof SimulateTxInputError) return c.json({ error: err.code, message: err.message }, 400);
   if (err instanceof HolderRiskInputError) return c.json({ error: err.code, message: err.message }, 400);
   if (err instanceof UpstreamError) {
     console.warn("[upstream]", err.source, err.status ?? "");

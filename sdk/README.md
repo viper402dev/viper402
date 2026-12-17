@@ -3,7 +3,7 @@
 Lightweight TypeScript client for **[Viper402](https://viper402.dev)**: x402 pre-trade token safety and safety-gated swap building for autonomous Solana agents.
 
 - Zero runtime dependencies, ESM with `.d.ts` types, Node 18+ / Bun / Deno / Workers / browsers
-- `preflight`, `batchPreflight`, `holderRisk`, `buildSafeSwap`, `health`
+- `preflight`, `batchPreflight`, `holderRisk`, `simulateTx` (pre-sign transaction firewall), `buildSafeSwap`, `health`
 - Bring your own payment fetch (`@x402/fetch` `wrapFetchWithPayment`) for automatic USDC x402 V2 payments
 - Drop-in tool definitions for Solana Agent Kit, Vercel AI SDK and LangChain, plus an ElizaOS plugin
 
@@ -29,6 +29,9 @@ console.log(batch.safeCount, batch.cautionCount, batch.blockCount);
 
 const holders = await viper.holderRisk("DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263");
 console.log(holders.verdict, holders.concentration.top10EoaPct, holders.lp.totalLpPct, holders.whales);
+
+const fw = await viper.simulateTx({ transaction: unsignedTxBase64, maxSolOut: 0.5 }); // fail-closed pre-sign firewall
+if (fw.verdict === "BLOCK") throw new Error("Refusing to sign: " + fw.flags.join(", "));
 ```
 
 ## Paid calls with x402 (USDC on Solana)
@@ -62,6 +65,7 @@ const swap = await viper.buildSafeSwap({
 | `preflight({ mint, amountSol?, side? })` | `POST /v1/preflight` | $0.01 USDC |
 | `batchPreflight({ mints, amountSol?, side? })` (1-10 mints) | `POST /v1/batch-preflight` | $0.04 USDC |
 | `holderRisk(mint)` | `POST /v1/holder-risk` | $0.025 USDC |
+| `simulateTx(txBase64 \| { transaction, signer?, expectedProgramIds?, maxSolOut? })` | `POST /v1/simulate-tx` | $0.02 USDC |
 | `buildSafeSwap({ userPublicKey, inputMint, outputMint, amountLamports, slippageBps?, maxRiskScore?, idempotencyKey? })` | `POST /v1/build-safe-swap` | $0.015 USDC |
 | `health()` | `GET /health` | free |
 
@@ -87,7 +91,7 @@ new Viper402Client({
 
 ### Solana Agent Kit / Vercel AI SDK / LangChain
 
-`createViper402Tools(client)` returns `{ name, description, parameters (JSON Schema), execute }` for `viper402_preflight`, `viper402_batch_preflight`, `viper402_holder_risk` and `viper402_build_safe_swap`.
+`createViper402Tools(client)` returns `{ name, description, parameters (JSON Schema), execute }` for `viper402_preflight`, `viper402_batch_preflight`, `viper402_holder_risk`, `viper402_simulate_tx` and `viper402_build_safe_swap`.
 
 ```ts
 import { Viper402Client } from "viper402-sdk";
@@ -108,7 +112,7 @@ import { Viper402Client } from "viper402-sdk";
 import { createViper402ElizaPlugin } from "viper402-sdk/eliza";
 
 export const viper402Plugin = createViper402ElizaPlugin(new Viper402Client());
-// actions: VIPER402_PREFLIGHT, VIPER402_BATCH_PREFLIGHT, VIPER402_HOLDER_RISK, VIPER402_BUILD_SAFE_SWAP
+// actions: VIPER402_PREFLIGHT, VIPER402_BATCH_PREFLIGHT, VIPER402_HOLDER_RISK, VIPER402_SIMULATE_TX, VIPER402_BUILD_SAFE_SWAP
 ```
 
 The plugin uses structural types, so it needs no `@elizaos/core` peer dependency. Preflight actions read mint addresses from the message text (or `options.mint` / `options.mints`); the swap action takes `options { userPublicKey, inputMint, outputMint, amountLamports }`.

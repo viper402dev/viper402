@@ -547,4 +547,132 @@
     hForm.addEventListener("submit", function (e) { e.preventDefault(); runHolders(); });
     if (location.hash === "#holder-risk" || location.hash === "#holders") { var ht = document.getElementById("tab-holders"); if (ht) selectTab(ht, false); }
   }
+
+  // ---- simulate tx (pre-sign firewall) tester ----
+  var sForm = document.getElementById("st-form");
+  if (sForm) {
+    var sTx = $("st-tx"), sMax = $("st-max"), sRun = $("st-run");
+    var sEmpty = $("st-empty"), sBody = $("st-body"), sErr = $("st-error");
+    var sPresets = Array.prototype.slice.call(document.querySelectorAll("#st-form .st-preset"));
+    var sInflight = null;
+    var S_BAD = /ASSIGN|SET_AUTHORITY|OWNER_CHANGED|CLOSE_AUTHORITY|DRAIN|SIMULATION_FAILED|EXCEEDS|UNEXPECTED|DELEGATE_APPROVAL|FOREIGN_DEST|UPGRADE_AUTHORITY/;
+    var S_WARN = /UNKNOWN|BURN|DELEGATE_SET|NONCE|STAKE|OUTFLOW|ALT_UNRESOLVED|NOT_IN_TX|CLOSED/;
+    var sFlagClass = function (f) { return S_BAD.test(f) ? "bad" : S_WARN.test(f) ? "warn" : ""; };
+    var sShort = function (a) { return a && a.length > 12 ? a.slice(0, 4) + "…" + a.slice(-4) : (a || "—"); };
+    var sSync = function () {
+      var v = sTx.value.replace(/\s+/g, "");
+      sPresets.forEach(function (p) { p.setAttribute("aria-pressed", p.getAttribute("data-tx") === v ? "true" : "false"); });
+    };
+    var sShowError = function (msg) {
+      sEmpty.hidden = true; sBody.hidden = true; sErr.hidden = false;
+      sErr.textContent = "";
+      var p = document.createElement("p"); p.textContent = msg; sErr.appendChild(p);
+    };
+    var sRow = function (tb, cells) {
+      var tr = document.createElement("tr");
+      cells.forEach(function (c) {
+        var td = document.createElement("td");
+        if (c.cls) td.className = c.cls;
+        if (c.title) td.title = c.title;
+        if (c.code) { var code = document.createElement("code"); code.textContent = c.text; td.appendChild(code); }
+        else if (c.pill) { var s = document.createElement("span"); s.className = "hr-pill " + c.pill; s.textContent = c.text; td.appendChild(s); }
+        else td.textContent = c.text;
+        tr.appendChild(td);
+      });
+      tb.appendChild(tr);
+    };
+    var sEmptyRow = function (tb, text) {
+      var tr = document.createElement("tr"); var td = document.createElement("td");
+      td.colSpan = 5; td.textContent = text; tr.appendChild(td); tb.appendChild(tr);
+    };
+    var sRender = function (d, roundTripMs, headers) {
+      sEmpty.hidden = true; sErr.hidden = true; sBody.hidden = false;
+      var v = $("st-verdict");
+      v.textContent = d.verdict || "—";
+      v.className = "verdict " + (d.verdict || "");
+      var score = Math.max(0, Math.min(100, Number(d.riskScore) || 0));
+      $("st-score-num").textContent = String(score);
+      $("st-score-bar").style.width = score + "%";
+      $("st-score-meter").setAttribute("aria-valuenow", String(score));
+      var rem = headers && headers.get ? headers.get("X-RateLimit-Remaining") : null;
+      $("st-latency").textContent = (typeof d.latencyMs === "number" ? d.latencyMs + " ms server" : "") + " · " + Math.round(roundTripMs) + " ms round trip" + (rem !== null ? " · " + rem + " free calls left" : "");
+      var sim = d.simulation || {};
+      $("st-sim").textContent = sim.ok ? "Succeeded" : "Failed" + (sim.err ? ": " + JSON.stringify(sim.err).slice(0, 80) : "");
+      $("st-sol").textContent = typeof sim.solDelta === "number" ? (sim.solDelta > 0 ? "+" : "") + sim.solDelta + " SOL" : "n/a";
+      $("st-cu").textContent = typeof sim.unitsConsumed === "number" ? sim.unitsConsumed.toLocaleString("en-US") : "n/a";
+      $("st-ver").textContent = (d.txVersion === 0 ? "v0" : d.txVersion || "—") + " · " + (d.instructionCount || 0) + " ix";
+      $("st-alt").textContent = String(d.altCount || 0);
+      $("st-signer").textContent = sShort(d.signer);
+      $("st-signer").title = d.signer || "";
+      fillList($("st-flags"), d.flags, sFlagClass);
+      var dt = $("st-danger"); dt.textContent = "";
+      (d.dangerousInstructions || []).forEach(function (x) {
+        sRow(dt, [{ text: String(x.index), cls: "num" }, { text: x.type }, { text: x.program, title: x.programId }, { text: x.flag, code: true },
+          { text: x.severity, pill: x.severity === "critical" || x.severity === "high" ? "st-crit" : "hr-pool" }]);
+      });
+      if (!(d.dangerousInstructions || []).length) sEmptyRow(dt, "No dangerous instructions found.");
+      var pl = $("st-programs"); pl.textContent = "";
+      (d.programIds || []).forEach(function (p) {
+        var li = document.createElement("li");
+        li.className = p.known ? "good" : "warn";
+        li.title = p.programId;
+        li.textContent = (p.label || "Unknown program") + " · " + sShort(p.programId);
+        pl.appendChild(li);
+      });
+      var tt = $("st-tokens"); tt.textContent = "";
+      (sim.tokenDeltas || []).forEach(function (t) {
+        var neg = String(t.delta).charAt(0) === "-";
+        sRow(tt, [{ text: sShort(t.tokenAccount), code: true, title: t.tokenAccount }, { text: sShort(t.mint), code: true, title: t.mint }, { text: t.preAmount, cls: "num" }, { text: t.postAmount, cls: "num" }, { text: (neg || t.delta === "0" ? "" : "+") + t.delta, cls: "num" + (neg ? " st-neg" : "") }]);
+      });
+      if (!(sim.tokenDeltas || []).length) sEmptyRow(tt, "No signer token accounts changed.");
+      $("st-raw-json").textContent = JSON.stringify(d, null, 2);
+    };
+    var runSim = function () {
+      var tx = sTx.value.replace(/\s+/g, "");
+      if (!tx || !/^[A-Za-z0-9+/_-]+={0,2}$/.test(tx)) { sShowError("Paste a base64-encoded Solana transaction (legacy or v0)."); return; }
+      var body = { transaction: tx };
+      var mx = parseFloat(sMax.value);
+      if (isFinite(mx) && mx > 0) body.maxSolOut = mx;
+      if (sInflight) sInflight.abort();
+      sInflight = typeof AbortController !== "undefined" ? new AbortController() : null;
+      sRun.disabled = true;
+      sRun.textContent = "Simulating…";
+      var t0 = performance.now();
+      fetch(API + "/v1/simulate-tx", {
+        method: "POST",
+        headers: { "content-type": "application/json", "X-Viper402-Free-Tier": "1" },
+        body: JSON.stringify(body),
+        signal: sInflight ? sInflight.signal : undefined
+      })
+        .then(function (r) {
+          return r.text().then(function (txt) {
+            var data = null;
+            try { data = txt ? JSON.parse(txt) : null; } catch (e) {}
+            return { status: r.status, data: data, headers: r.headers, ms: performance.now() - t0 };
+          });
+        })
+        .then(function (res) {
+          if (res.status === 200 && res.data && res.data.verdict) { sRender(res.data, res.ms, res.headers); return; }
+          if (res.status === 402 || res.status === 429) {
+            sShowError("The free tier for your IP is used up for today (15 calls/day, resets 00:00 UTC). Paid simulate-tx calls cost $0.02 USDC via x402 V2.");
+            return;
+          }
+          var d = res.data || {};
+          var detail = d.message || (d.issues && d.issues.map(function (i) { return i.path + ": " + i.message; }).join("; ")) || d.error || "";
+          sShowError("Simulation failed (HTTP " + res.status + ")" + (detail ? ": " + detail : "") + ".");
+        })
+        .catch(function (e) {
+          if (e && e.name === "AbortError") return;
+          sShowError("Could not reach api.viper402.dev from your browser. Check your connection and try again.");
+        })
+        .then(function () { sRun.disabled = false; sRun.textContent = "Simulate Tx"; });
+    };
+    sPresets.forEach(function (p) {
+      p.addEventListener("click", function () { sTx.value = p.getAttribute("data-tx"); sSync(); runSim(); });
+    });
+    sTx.addEventListener("input", sSync);
+    sSync();
+    sForm.addEventListener("submit", function (e) { e.preventDefault(); runSim(); });
+    if (location.hash === "#simulate-tx" || location.hash === "#simulate") { var stt = document.getElementById("tab-simulate"); if (stt) selectTab(stt, false); }
+  }
 })();

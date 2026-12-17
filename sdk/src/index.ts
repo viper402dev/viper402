@@ -5,7 +5,7 @@
  */
 
 export const DEFAULT_BASE_URL = "https://api.viper402.dev";
-export const SDK_VERSION = "0.2.0";
+export const SDK_VERSION = "0.3.0";
 
 export type Side = "buy" | "sell";
 export type Verdict = "SAFE" | "CAUTION" | "BLOCK";
@@ -110,6 +110,50 @@ export interface HolderRiskResult {
   cached: boolean;
   latencyMs: number;
 }
+export interface SimulateTxParams {
+  /** Base64-encoded unsigned or partially-signed Solana transaction (legacy or v0, max 1232 bytes). */
+  transaction: string;
+  /** Wallet to evaluate impact for (default: the transaction fee payer). */
+  signer?: string;
+  /** Programs you expect the tx to invoke; any other program (except ComputeBudget / Memo) => UNEXPECTED_PROGRAM (BLOCK). */
+  expectedProgramIds?: string[];
+  /** Max SOL the signer may lose in simulation; above it => EXCEEDS_MAX_SOL_OUT (BLOCK). */
+  maxSolOut?: number;
+}
+export interface SimulateTxDangerousInstruction {
+  index: number;
+  programId: string;
+  program: string;
+  type: string;
+  flag: string;
+  severity: "info" | "medium" | "high" | "critical";
+  details: Record<string, unknown>;
+}
+export interface SimulateTxTokenDelta { tokenAccount: string; mint: string; owner: string; preAmount: string; postAmount: string; delta: string }
+export interface SimulateTxResult {
+  /** BLOCK => do not sign. Any simulation error is BLOCK (fail-closed). */
+  verdict: Verdict;
+  riskScore: number;
+  flags: string[];
+  txVersion: "legacy" | 0;
+  feePayer: string;
+  signer: string;
+  programIds: { programId: string; label: string | null; known: boolean }[];
+  instructionCount: number;
+  altCount: number;
+  dangerousInstructions: SimulateTxDangerousInstruction[];
+  solTransfers?: { index: number; type: string; from: string; to: string; lamports: string; sol: number }[];
+  simulation: {
+    ok: boolean;
+    err: unknown;
+    unitsConsumed: number | null;
+    solDeltaLamports: string | null;
+    solDelta: number | null;
+    tokenDeltas: SimulateTxTokenDelta[];
+    logsPreview: string[];
+  };
+  latencyMs: number;
+}
 export interface HealthResult { status: string; service?: string; version?: string; network?: string; paywall?: string; [k: string]: unknown; }
 
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
@@ -207,6 +251,20 @@ export class Viper402Client {
     const m = typeof mint === "string" ? mint : mint?.mint;
     assertMint(m, "mint");
     return this.post<HolderRiskResult>("/v1/holder-risk", { mint: m.trim() });
+  }
+
+  /**
+   * Fail-closed pre-sign transaction firewall ($0.02 USDC, or free tier). Pass the base64 transaction (or { transaction, ... }).
+   * Never sign when verdict is BLOCK.
+   */
+  simulateTx(req: string | SimulateTxParams): Promise<SimulateTxResult> {
+    const p: SimulateTxParams = typeof req === "string" ? { transaction: req } : req;
+    const tx = typeof p?.transaction === "string" ? p.transaction.replace(/\s+/g, "") : "";
+    if (!tx || !/^[A-Za-z0-9+/_-]+={0,2}$/.test(tx)) throw new TypeError("transaction must be a base64-encoded Solana transaction");
+    if (p.signer !== undefined) assertMint(p.signer, "signer");
+    (p.expectedProgramIds ?? []).forEach((id, i) => assertMint(id, "expectedProgramIds[" + i + "]"));
+    if (p.maxSolOut !== undefined && !(typeof p.maxSolOut === "number" && p.maxSolOut > 0 && Number.isFinite(p.maxSolOut))) throw new RangeError("maxSolOut must be a positive number");
+    return this.post<SimulateTxResult>("/v1/simulate-tx", { transaction: tx, signer: p.signer?.trim(), expectedProgramIds: p.expectedProgramIds?.map((x) => x.trim()), maxSolOut: p.maxSolOut });
   }
 
   /** Build an unsigned, simulated Jupiter swap that passed the safety gate ($0.015 USDC, or free tier). */

@@ -6,7 +6,7 @@
 
 <p align="center"><a href="https://viper402.dev">viper402.dev</a> · <a href="https://api.viper402.dev/health">API health</a></p>
 
-Pay-per-call (x402 V2, Solana USDC) pre-trade safety & swap-routing API for autonomous Solana trading agents, running on **Cloudflare Workers**, plus an installable MCP server.
+Pay-per-call (x402 V2, Solana USDC) pre-trade safety, pre-sign transaction firewall & swap-routing API for autonomous Solana trading agents, running on **Cloudflare Workers**, plus an installable MCP server.
 
 Default URL: **https://api.viper402.dev**
 
@@ -17,6 +17,7 @@ Default URL: **https://api.viper402.dev**
 | POST /v1/preflight | $0.01 | SAFE/CAUTION/BLOCK verdict, risk score, flags, Token-2022 extensions, holder concentration, launch bundle, price impact, slippage & priority fee |
 | POST /v1/batch-preflight | $0.04 | /v1/preflight for 1-10 mints in one call (deduped, bounded concurrency, per-mint ERROR isolation) + safe/caution/block/error counts |
 | POST /v1/holder-risk | $0.025 | top-holder, whale & LP concentration: top 20 token accounts resolved to owners on-chain (3 batched RPC round trips), DEX pools / protocol vaults / PDAs labeled and excluded from EOA metrics, top1/5/10/20 (raw + EOA), HHI, whale counts, LP %, top 10 holders, SAFE/CAUTION/BLOCK |
+| POST /v1/simulate-tx | $0.02 | fail-closed pre-sign tx firewall: decodes a base64 legacy / v0 tx (ALTs resolved), flags drainer & takeover instructions (System Assign, SPL SetAuthority, delegate approvals, foreign CloseAccount, burns, unknown / unexpected programs), mainnet `simulateTransaction` with exact signer SOL & token deltas and post-sim owner / delegate changes; any simulation error => BLOCK |
 | POST /v1/build-safe-swap | $0.015 | preflight gate (422 on BLOCK) -> Jupiter swap -> Helius simulation -> unsigned tx |
 
 - Unpaid `/v1/*` calls return HTTP 402 by default, with x402 V2 headers (PAYMENT-REQUIRED / PAYMENT-SIGNATURE / PAYMENT-RESPONSE), settled by PayAI (https://facilitator.payai.network) by default on solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp (devnet: solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1). Optional: Coinbase CDP Facilitator, see [Coinbase CDP Facilitator](#coinbase-cdp-facilitator-optional).
@@ -37,6 +38,7 @@ src/durable/rateLimiter.ts   RateLimiterDO (checkAndIncrement / checkNonce)
 src/services/preflight.ts    Solana RPC + Jupiter parallel risk & quote engine
 src/services/batchPreflight.ts  /v1/batch-preflight: up to 10 mints, bounded concurrency, per-mint error isolation
 src/services/holderRisk.ts   /v1/holder-risk: owner resolution, LP / protocol / PDA labeling, concentration scoring
+src/services/simulateTx.ts   /v1/simulate-tx: wire decoder (legacy + v0, ALTs), drainer / takeover inspection, mainnet simulation diff, scoring
 src/services/swapBuilder.ts  Jupiter swap build + simulateTransaction via the configured RPC
 src/services/cache.ts        caches.default wrapper
 src/services/limiter.ts      client IP + DO helpers
@@ -76,6 +78,8 @@ curl -s -X POST https://api.viper402.dev/v1/batch-preflight -H 'content-type: ap
   -d '{"mints":["JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN","DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263"],"amountSol":1}' | jq
 curl -s -X POST https://api.viper402.dev/v1/holder-risk -H 'content-type: application/json' \
   -d '{"mint":"DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263"}' | jq
+curl -s -X POST https://api.viper402.dev/v1/simulate-tx -H 'content-type: application/json' \
+  -d '{"transaction":"<base64 unsigned tx>","maxSolOut":0.5}' | jq   # signer, expectedProgramIds optional
 curl -s -X POST https://api.viper402.dev/v1/build-safe-swap -H 'content-type: application/json' \
   -d '{"userPublicKey":"<WALLET>","inputMint":"So11111111111111111111111111111111111111112","outputMint":"JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN","amountLamports":"100000000"}' | jq
 ```
@@ -92,7 +96,7 @@ Installs [`SKILL.md`](SKILL.md), which teaches the agent to run a Viper402 prefl
 ```bash
 claude mcp add viper402 -e VIPER402_API_URL=https://api.viper402.dev -e SOLANA_PRIVATE_KEY=... -- npx -y viper402-mcp
 ```
-Tools: `preflight_token` ($0.01), `batch_preflight_tokens` ($0.04, up to 10 mints), `holder_risk` ($0.025) and `build_safe_swap` ($0.015). Live on npm: [`viper402-mcp`](https://www.npmjs.com/package/viper402-mcp) (`npx -y viper402-mcp`). Source: https://github.com/viper402dev/viper402. See mcp-server/README.md; to run from source: cd mcp-server && npm ci && npm run build && node dist/index.js
+Tools: `preflight_token` ($0.01), `batch_preflight_tokens` ($0.04, up to 10 mints), `holder_risk` ($0.025), `simulate_tx` ($0.02, pre-sign firewall) and `build_safe_swap` ($0.015). Live on npm: [`viper402-mcp`](https://www.npmjs.com/package/viper402-mcp) (`npx -y viper402-mcp`). Source: https://github.com/viper402dev/viper402. See mcp-server/README.md; to run from source: cd mcp-server && npm ci && npm run build && node dist/index.js
 
 ## TypeScript SDK
 
@@ -105,9 +109,10 @@ import { Viper402Client } from "viper402-sdk";
 const viper = new Viper402Client(); // free tier; pass { fetch: wrapFetchWithPayment(...) } from @x402/fetch to pay in USDC
 const r = await viper.batchPreflight({ mints: ["So11111111111111111111111111111111111111112", "mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So"] });
 const h = await viper.holderRisk("DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263"); // h.concentration.top10EoaPct, h.lp.totalLpPct, h.whales
+const fw = await viper.simulateTx({ transaction: unsignedTxBase64, maxSolOut: 0.5 }); // never sign when fw.verdict === "BLOCK"
 ```
 
-[`viper402-sdk`](https://www.npmjs.com/package/viper402-sdk) has zero runtime dependencies and exposes `preflight`, `batchPreflight`, `holderRisk`, `buildSafeSwap` and `health`, plus `createViper402Tools` (`viper402-sdk/tools`, for Solana Agent Kit / Vercel AI SDK / LangChain) and `createViper402ElizaPlugin` (`viper402-sdk/eliza`). See sdk/README.md.
+[`viper402-sdk`](https://www.npmjs.com/package/viper402-sdk) has zero runtime dependencies and exposes `preflight`, `batchPreflight`, `holderRisk`, `simulateTx`, `buildSafeSwap` and `health`, plus `createViper402Tools` (`viper402-sdk/tools`, for Solana Agent Kit / Vercel AI SDK / LangChain) and `createViper402ElizaPlugin` (`viper402-sdk/eliza`). See sdk/README.md.
 
 ## Coinbase CDP Facilitator (optional)
 
@@ -144,6 +149,7 @@ or set `FACILITATOR_PROVIDER=payai`.
 
 ## Notes
 - Cold calls run three upstream branches in parallel, each capped by PREFLIGHT_BUDGET_MS; cache hits are typically well under 100ms.
+- /v1/simulate-tx is fail-closed: it decodes the wire transaction itself (legacy and v0; Address Lookup Tables resolved with one getMultipleAccounts), statically inspects every top-level instruction (System Assign / AssignWithSeed => SYSTEM_ASSIGN_OWNER, SPL & Token-2022 SetAuthority => SPL_SET_AUTHORITY, Approve / ApproveChecked => SPL_DELEGATE_APPROVAL (BLOCK unless the delegate is a labeled program and the amount is bounded), CloseAccount to a non-signer => SPL_CLOSE_ACCOUNT_FOREIGN_DEST, Burn => SPL_BURN, BPF loader SetAuthority, nonce / stake authorize), then runs pre-state getMultipleAccounts and simulateTransaction (sigVerify false, replaceRecentBlockhash true, accounts diff) in parallel to compute the signer's exact SOL delta and token-account deltas and to catch CPI-level takeovers (SIGNER_OWNER_CHANGED, TOKEN_ACCOUNT_OWNER_CHANGED, TOKEN_CLOSE_AUTHORITY_CHANGED, SOL_BALANCE_DRAIN). Any simulation error (including RPC-level tx rejections) => SIMULATION_FAILED => BLOCK; RPC transport failures return 502 (not charged). Invalid base64, undecodable or >1232-byte transactions return 400 (not charged).
 - /v1/holder-risk scores EOA (wallet) concentration only: token accounts owned by recognized DEX/AMM/bonding-curve programs and authorities (Raydium, Orca, Meteora, Pump.fun/PumpSwap, Moonshot, Lifinity, Phoenix, OpenBook, Kamino, Sanctum), protocol programs (Jupiter, Kamino Lend, marginfi, Drift, Marinade, SPL stake pools, Wormhole, Streamflow, Squads) or unrecognized off-curve PDAs are excluded and reported separately (raw topN metrics include everything). Issuer stablecoins (USDC/USDT/PYUSD/USDS), verified LSTs (mSOL/jitoSOL/bSOL) and native wSOL are not false-positived. Run `npm test` for the unit tests.
 - The creation-slot bundle check is decisive only for young tokens (<1000 signatures); mature tokens get BUNDLE_SCAN_SKIPPED_MATURE.
 - RPC selection: SOLANA_RPC_URL (any standard provider) > HELIUS_API_KEY (builds the Helius URL) > free PublicNode RPC (keyless fallback). api.mainnet-beta.solana.com returns HTTP 403 to Cloudflare Workers, and PublicNode refuses getTokenLargestAccounts / getTokenSupply, so holder concentration shows HOLDER_SCAN_UNAVAILABLE there. Set SOLANA_RPC_URL to a free-tier Alchemy/QuickNode/Shyft URL for full results.
