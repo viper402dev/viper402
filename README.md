@@ -98,6 +98,15 @@ claude mcp add viper402 -e VIPER402_API_URL=https://api.viper402.dev -e SOLANA_P
 ```
 Tools: `preflight_token` ($0.01), `batch_preflight_tokens` ($0.04, up to 10 mints), `holder_risk` ($0.025), `simulate_tx` ($0.02, pre-sign firewall) and `build_safe_swap` ($0.015). Live on npm: [`viper402-mcp`](https://www.npmjs.com/package/viper402-mcp) (`npx -y viper402-mcp`). Source: https://github.com/viper402dev/viper402. See mcp-server/README.md; to run from source: cd mcp-server && npm ci && npm run build && node dist/index.js
 
+## Try it on Glama
+
+[![viper402dev/viper402 MCP server](https://glama.ai/mcp/servers/viper402dev/viper402/badges/score.svg)](https://glama.ai/mcp/servers/viper402dev/viper402)
+
+Viper402 is listed in the [Glama MCP directory](https://glama.ai/mcp/servers). There you can:
+
+- browse the server's tools and check its quality score
+- test the server online using [MCP Inspector](https://glama.ai/mcp/inspector)
+
 ## TypeScript SDK
 
 ```bash
