@@ -63,6 +63,7 @@ Output fields: verdict, swapTransactionBase64, lastValidBlockHeight, simulationU
 
 ## MCP
 - Package: viper402-mcp (stdio). Live on npm: npx -y viper402-mcp (https://www.npmjs.com/package/viper402-mcp). Source: https://github.com/viper402dev/viper402
+- TypeScript SDK: viper402-sdk (zero dependencies). npm i viper402-sdk (https://www.npmjs.com/package/viper402-sdk). Viper402Client with preflight, batchPreflight, buildSafeSwap, health; Solana Agent Kit / Vercel AI SDK / LangChain tools (viper402-sdk/tools) and an ElizaOS plugin (viper402-sdk/eliza).
 - Tools: preflight_token ($0.01), batch_preflight_tokens ($0.04, up to 10 mints), build_safe_swap ($0.015)
 - Env: VIPER402_API_URL=https://api.viper402.dev, SOLANA_PRIVATE_KEY (optional; without it the server opts in to the free tier via X-Viper402-Free-Tier: 1), VIPER402_MAX_PRICE_USDC (default 0.05)
 

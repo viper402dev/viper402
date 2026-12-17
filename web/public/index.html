@@ -39,7 +39,7 @@
   <link rel="preload" href="/assets/fonts/space-grotesk.woff" as="font" type="font/woff" crossorigin>
   <link rel="preload" href="/assets/viper402-banner.webp" as="image" type="image/webp" fetchpriority="high">
   <link rel="preconnect" href="https://api.viper402.dev">
-  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/styles.css?v=20261216">
 
   <script type="application/ld+json">
   {
@@ -224,10 +224,15 @@
         <div class="section-head">
           <p class="kicker">Live Tester</p>
           <h2 id="tester-title">Run a real mainnet preflight</h2>
-          <p>This calls <code>POST https://api.viper402.dev/v1/preflight</code> straight from your browser using the free tier. Pick a token or paste any SPL / Token-2022 mint.</p>
+          <p>This calls <code>POST https://api.viper402.dev/v1/preflight</code> or <code>/v1/batch-preflight</code> straight from your browser using the free tier. Check one mint, or scan a watchlist of up to 10 in one call.</p>
         </div>
 
-        <div class="tester">
+        <div class="tabs" role="tablist" aria-label="Tester mode">
+          <button type="button" class="tab" role="tab" id="tab-single" aria-controls="panel-single" aria-selected="true">Single Mint <code>/v1/preflight</code></button>
+          <button type="button" class="tab" role="tab" id="tab-batch" aria-controls="panel-batch" aria-selected="false" tabindex="-1">Batch Scan <code>/v1/batch-preflight</code></button>
+        </div>
+
+        <div class="tester" id="panel-single" role="tabpanel" aria-labelledby="tab-single">
           <form class="tester-form" id="pf-form" novalidate>
             <div class="quick" role="group" aria-label="Quick-pick tokens">
               <button type="button" class="chip" data-mint="JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN">JUP</button>
@@ -292,6 +297,63 @@
             <div class="result-error" id="result-error" hidden></div>
           </div>
         </div>
+
+        <div class="tester" id="panel-batch" role="tabpanel" aria-labelledby="tab-batch" hidden>
+          <form class="tester-form" id="bt-form" novalidate>
+            <div class="quick" role="group" aria-label="Batch presets">
+              <button type="button" class="chip preset" data-preset="So11111111111111111111111111111111111111112,mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So,J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn,JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN">Blue Chips &amp; LSTs <small>wSOL · mSOL · jitoSOL · JUP</small></button>
+              <button type="button" class="chip preset" data-preset="DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263,EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm,7GCihgDB8fe6KNjn2MYtkzZcRjQy3t9GHdC8uHYmW2hr">Memecoins <small>BONK · WIF · POPCAT</small></button>
+              <button type="button" class="chip preset chip-warn" data-preset="EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v,2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo,bSo13r4TkiE4KumL71LsHTPpL2euBYLFx6h9HP3piy1,DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263,JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN">Mixed Safety <small>USDC · PYUSD · bSOL · BONK · JUP</small></button>
+            </div>
+            <div class="field">
+              <label for="bt-mints">Mint addresses <span class="hint" id="bt-count">0 / 10</span></label>
+              <textarea id="bt-mints" name="mints" rows="5" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="1–10 mint addresses, separated by commas or new lines">So11111111111111111111111111111111111111112
+mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So
+J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn
+JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN</textarea>
+            </div>
+            <div class="fields fields-batch">
+              <div class="field field-amt">
+                <label for="bt-amount">Trade size (SOL)</label>
+                <input id="bt-amount" name="amountSol" type="number" min="0.000001" step="any" value="1" inputmode="decimal">
+              </div>
+              <div class="field field-side">
+                <label for="bt-side">Side</label>
+                <select id="bt-side" name="side">
+                  <option value="buy">Buy</option>
+                  <option value="sell">Sell</option>
+                </select>
+              </div>
+              <button class="btn btn-primary run" id="bt-run" type="submit">Run Batch Scan</button>
+            </div>
+          </form>
+
+          <div class="result" id="bt-result" aria-live="polite">
+            <div class="result-empty" id="bt-empty">
+              <p>Batch results show up here: SAFE / CAUTION / BLOCK counts, latency, and a verdict per mint with expandable flags and JSON.</p>
+            </div>
+            <div class="result-body" id="bt-body" hidden>
+              <div class="summary" id="bt-summary">
+                <div class="sum sum-safe"><b id="bt-safe">0</b><span>SAFE</span></div>
+                <div class="sum sum-caution"><b id="bt-caution">0</b><span>CAUTION</span></div>
+                <div class="sum sum-block"><b id="bt-block">0</b><span>BLOCK</span></div>
+                <div class="sum sum-lat"><b id="bt-lat">—</b><span>Latency ms</span></div>
+              </div>
+              <p class="bt-meta" id="bt-meta"></p>
+              <div class="bt-table-wrap">
+                <table class="bt-table">
+                  <thead><tr><th scope="col">Mint</th><th scope="col">Verdict</th><th scope="col">Risk</th><th scope="col">Impact</th><th scope="col">Slippage</th><th scope="col"><span class="sr-only">Details</span></th></tr></thead>
+                  <tbody id="bt-rows"></tbody>
+                </table>
+              </div>
+              <details class="raw">
+                <summary>Show raw batch JSON</summary>
+                <pre><code id="bt-raw"></code></pre>
+              </details>
+            </div>
+            <div class="result-error" id="bt-error" hidden></div>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -342,7 +404,9 @@
             </ul>
             <div class="code">
               <div class="code-bar"><span>curl</span><button type="button" class="copy" data-copy="curl-batch">Copy</button></div>
-              <pre><code id="curl-batch">curl -s -X POST https://api.viper402.dev/v1/batch-preflight   -H 'content-type: application/json'   -d '{"mints":["JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN","DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263"],"amountSol":1,"side":"buy"}'</code></pre>
+              <pre><code id="curl-batch">curl -s -X POST https://api.viper402.dev/v1/batch-preflight \
+  -H 'content-type: application/json' \
+  -d '{"mints":["JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN","DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263"],"amountSol":1,"side":"buy"}'</code></pre>
             </div>
           </article>
 
@@ -390,6 +454,17 @@
           <p><code>viper402-mcp</code> is a stdio MCP server with three tools: <code>preflight_token</code> ($0.01), <code>batch_preflight_tokens</code> ($0.04, up to 10 mints) and <code>build_safe_swap</code> ($0.015). It works with Claude Code, Cursor, and any MCP-compatible host such as elizaOS or a Solana Agent Kit agent. Without <code>SOLANA_PRIVATE_KEY</code> it opts in to the free tier automatically.</p>
         </div>
 
+        <div class="grid-2 grid-quick">
+          <div class="code">
+            <div class="code-bar"><span>mcp · run with npx</span><button type="button" class="copy" data-copy="mcp-npx">Copy</button></div>
+            <pre><code id="mcp-npx">npx -y viper402-mcp</code></pre>
+          </div>
+          <div class="code">
+            <div class="code-bar"><span>mcp · Claude Code CLI</span><button type="button" class="copy" data-copy="mcp-claude">Copy</button></div>
+            <pre><code id="mcp-claude">claude mcp add viper402 -- npx -y viper402-mcp</code></pre>
+          </div>
+        </div>
+
         <div class="grid-2">
           <div class="code">
             <div class="code-bar"><span>mcp config · Claude Code / Cursor / elizaOS</span><button type="button" class="copy" data-copy="mcp-config">Copy</button></div>
@@ -431,6 +506,35 @@ const res = await fetchWithPay("https://api.viper402.dev/v1/preflight", {
   }),
 });
 console.log(await res.json());</code></pre>
+          </div>
+        </div>
+
+        <div class="sdk" id="sdk">
+          <div class="sdk-copy">
+            <h3>TypeScript SDK: <code>viper402-sdk</code></h3>
+            <p>Zero-dependency client with <code>preflight</code>, <code>batchPreflight</code>, <code>buildSafeSwap</code> and <code>health</code>. Pass an <code>@x402/fetch</code> payment wrapper for automatic USDC payments, and plug in the ready-made Solana Agent Kit / Vercel AI SDK / LangChain tools (<code>viper402-sdk/tools</code>) or the ElizaOS plugin (<code>viper402-sdk/eliza</code>). <a href="https://www.npmjs.com/package/viper402-sdk" target="_blank" rel="noopener">View on npm</a>.</p>
+            <div class="code">
+              <div class="code-bar"><span>install</span><button type="button" class="copy" data-copy="sdk-install">Copy</button></div>
+              <pre><code id="sdk-install">npm i viper402-sdk</code></pre>
+            </div>
+          </div>
+          <div class="code">
+            <div class="code-bar"><span>sdk · TypeScript</span><button type="button" class="copy" data-copy="sdk-usage">Copy</button></div>
+            <pre><code id="sdk-usage">import { Viper402Client } from "viper402-sdk";
+import { createViper402Tools } from "viper402-sdk/tools";
+import { createViper402ElizaPlugin } from "viper402-sdk/eliza";
+
+// Free tier by default; pass { fetch: wrapFetchWithPayment(...) } to pay in USDC
+const viper = new Viper402Client();
+
+const one = await viper.preflight({ mint: "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN" });
+const many = await viper.batchPreflight({
+  mints: ["So11111111111111111111111111111111111111112", "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263"],
+});
+console.log(one.verdict, many.safeCount, many.blockCount);
+
+const tools = createViper402Tools(viper);         // Solana Agent Kit / AI SDK / LangChain
+const plugin = createViper402ElizaPlugin(viper);  // ElizaOS</code></pre>
           </div>
         </div>
 
@@ -514,6 +618,6 @@ console.log(await res.json());</code></pre>
     </div>
   </footer>
 
-  <script src="/app.js" defer></script>
+  <script src="/app.js?v=20261216" defer></script>
 </body>
 </html>

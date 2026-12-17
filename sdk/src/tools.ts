@@ -1,0 +1,54 @@
+import type { Viper402Client, BuildSafeSwapParams, BatchPreflightParams, PreflightParams } from "./index.js";
+
+export type JsonSchema = Record<string, unknown>;
+
+/**
+ * Framework-neutral tool definition. The shape (name, description, JSON Schema parameters, async execute)
+ * maps directly onto Solana Agent Kit actions, Vercel AI SDK tool({ description, parameters: jsonSchema(...), execute }),
+ * OpenAI function calling and LangChain DynamicStructuredTool({ name, description, schema, func }).
+ */
+export interface Viper402Tool<A = any, R = unknown> {
+  name: string;
+  description: string;
+  parameters: JsonSchema;
+  execute: (args: A) => Promise<R>;
+}
+
+const mint = { type: "string", description: "Base58 Solana SPL or Token-2022 mint address", pattern: "^[1-9A-HJ-NP-Za-km-z]{32,44}$" };
+const amountSol = { type: "number", exclusiveMinimum: 0, maximum: 100000, description: "Trade size in SOL used for the price-impact quote (default 1)" };
+const side = { type: "string", enum: ["buy", "sell"], description: "Trade direction (default buy)" };
+
+/** Create the three Viper402 tools bound to a client. */
+export function createViper402Tools(client: Viper402Client): Viper402Tool[] {
+  const preflight: Viper402Tool<PreflightParams> = {
+    name: "viper402_preflight",
+    description: "Pre-trade safety check for one Solana token before buying or selling it. Returns a SAFE / CAUTION / BLOCK verdict, 0-100 risk score, flags (mint/freeze authority, Token-2022 extensions, holder concentration, honeypot route), and recommended slippage and priority fee. Do not trade BLOCK tokens.",
+    parameters: { type: "object", properties: { mint, amountSol, side }, required: ["mint"], additionalProperties: false },
+    execute: (args) => client.preflight(args),
+  };
+  const batch: Viper402Tool<BatchPreflightParams> = {
+    name: "viper402_batch_preflight",
+    description: "Pre-trade safety check for a watchlist of 1-10 Solana tokens in one call. Returns per-mint verdicts plus safeCount / cautionCount / blockCount / errorCount.",
+    parameters: { type: "object", properties: { mints: { type: "array", items: mint, minItems: 1, maxItems: 10 }, amountSol, side }, required: ["mints"], additionalProperties: false },
+    execute: (args) => client.batchPreflight(args),
+  };
+  const swap: Viper402Tool<BuildSafeSwapParams> = {
+    name: "viper402_build_safe_swap",
+    description: "Build an unsigned, simulated Jupiter swap transaction that only builds if the tokens pass the Viper402 safety gate (BLOCK is refused). Returns swapTransactionBase64 for the agent wallet to sign and send; it never signs or sends.",
+    parameters: {
+      type: "object",
+      properties: {
+        userPublicKey: { ...mint, description: "Agent wallet public key (base58) that will sign the transaction" },
+        inputMint: { ...mint, description: "Mint being sold (So11111111111111111111111111111111111111112 for SOL)" },
+        outputMint: { ...mint, description: "Mint being bought" },
+        amountLamports: { type: "string", pattern: "^[1-9][0-9]{0,19}$", description: "Input amount in base units, as an integer string" },
+        slippageBps: { type: "integer", minimum: 1, maximum: 10000, description: "Optional slippage ceiling; refuse if the required slippage is higher" },
+        maxRiskScore: { type: "integer", minimum: 0, maximum: 100, description: "Optional risk ceiling; refuse if any gated token scores higher" },
+      },
+      required: ["userPublicKey", "inputMint", "outputMint", "amountLamports"],
+      additionalProperties: false,
+    },
+    execute: (args) => client.buildSafeSwap(args),
+  };
+  return [preflight, batch, swap];
+}

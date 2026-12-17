@@ -32,6 +32,7 @@ src/services/cache.ts        caches.default wrapper
 src/services/limiter.ts      client IP + DO helpers
 src/services/upstream.ts     fetch/RPC helpers with timeouts
 mcp-server/                  viper402-mcp (stdio MCP server)
+sdk/                         viper402-sdk (zero-dependency TypeScript client + agent framework adapters)
 wrangler.jsonc, deploy-cf.sh
 ```
 
@@ -72,6 +73,20 @@ curl -s -X POST https://api.viper402.dev/v1/build-safe-swap -H 'content-type: ap
 claude mcp add viper402 -e VIPER402_API_URL=https://api.viper402.dev -e SOLANA_PRIVATE_KEY=... -- npx -y viper402-mcp
 ```
 Tools: `preflight_token` ($0.01), `batch_preflight_tokens` ($0.04, up to 10 mints) and `build_safe_swap` ($0.015). Live on npm: [`viper402-mcp`](https://www.npmjs.com/package/viper402-mcp) (`npx -y viper402-mcp`). Source: https://github.com/viper402dev/viper402. See mcp-server/README.md; to run from source: cd mcp-server && npm ci && npm run build && node dist/index.js
+
+## TypeScript SDK
+
+```bash
+npm i viper402-sdk
+```
+
+```ts
+import { Viper402Client } from "viper402-sdk";
+const viper = new Viper402Client(); // free tier; pass { fetch: wrapFetchWithPayment(...) } from @x402/fetch to pay in USDC
+const r = await viper.batchPreflight({ mints: ["So11111111111111111111111111111111111111112", "mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So"] });
+```
+
+[`viper402-sdk`](https://www.npmjs.com/package/viper402-sdk) has zero runtime dependencies and exposes `preflight`, `batchPreflight`, `buildSafeSwap` and `health`, plus `createViper402Tools` (`viper402-sdk/tools`, for Solana Agent Kit / Vercel AI SDK / LangChain) and `createViper402ElizaPlugin` (`viper402-sdk/eliza`). See sdk/README.md.
 
 ## Notes
 - Cold calls run three upstream branches in parallel, each capped by PREFLIGHT_BUDGET_MS; cache hits are typically well under 100ms.

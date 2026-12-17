@@ -43,6 +43,17 @@ const ISSUER_FREEZE_ALLOWLIST = new Set([
   "USDSwr9ApdHk5bvJKMjzff41FfuX8bSxdKcR81vTwcA",  // USDS
 ]);
 
+/**
+ * Liquid staking tokens whose stake-pool program legitimately keeps the mint authority active.
+ * Both the mint address AND its current on-chain mint authority must match (verified via getAccountInfo
+ * jsonParsed on mainnet); if an authority ever changes we fail closed and apply the normal penalty.
+ */
+export const VERIFIED_LST_MINT_AUTHORITIES: Record<string, { symbol: string; mintAuthority: string }> = {
+  mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So: { symbol: "mSOL", mintAuthority: "3JLPCS1qM2zRw3Dp6V4hZnYHd4toMNPkNesXdX9tg6KM" },
+  J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn: { symbol: "jitoSOL", mintAuthority: "6iQKfEyhr3bZMotVkW6beNZz5CPAkiwvgV2CTje9pVSS" },
+  bSo13r4TkiE4KumL71LsHTPpL2euBYLFx6h9HP3piy1: { symbol: "bSOL", mintAuthority: "6WecYymEARvjG5ZyqkrVQ6YkhPfujNzWpSPwNKXHCbV2" },
+};
+
 /** Programs whose PDAs hold pool/curve liquidity (excluded from holder concentration). */
 const AMM_PROGRAMS = new Set([
   "675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8", // Raydium AMM v4
@@ -152,7 +163,12 @@ async function auditMint(cfg: Config, mint: string, signal: AbortSignal): Promis
   if (!v || !parsed || parsed.type !== "mint") { out.hard.push("NOT_A_MINT"); return out; }
   const info = parsed.info as { mintAuthority?: string | null; freezeAuthority?: string | null; extensions?: { extension: string; state?: Record<string, any> }[] };
 
-  if (info.mintAuthority) { out.flags.push("MINT_AUTHORITY_ACTIVE"); out.score += 30; } else out.flags.push("MINT_REVOKED");
+  const lst = VERIFIED_LST_MINT_AUTHORITIES[mint];
+  if (info.mintAuthority) {
+    out.flags.push("MINT_AUTHORITY_ACTIVE");
+    if (lst && info.mintAuthority === lst.mintAuthority) out.flags.push("VERIFIED_LST_MINT"); // stake-pool authority, +0
+    else { out.score += 30; if (lst) out.flags.push("LST_MINT_AUTHORITY_MISMATCH"); }
+  } else out.flags.push("MINT_REVOKED");
   if (info.freezeAuthority) {
     if (ISSUER_FREEZE_ALLOWLIST.has(mint)) out.flags.push("FREEZE_AUTHORITY_ISSUER");
     else { out.flags.push("FREEZE_AUTHORITY_ACTIVE"); out.score += 35; }

@@ -87,7 +87,7 @@
   var amountInput = document.getElementById("amount");
   var sideInput = document.getElementById("side");
   var runBtn = document.getElementById("run");
-  var chips = Array.prototype.slice.call(document.querySelectorAll(".chip"));
+  var chips = Array.prototype.slice.call(document.querySelectorAll("#pf-form .chip"));
   var empty = document.getElementById("result-empty");
   var body = document.getElementById("result-body");
   var errBox = document.getElementById("result-error");
@@ -95,7 +95,7 @@
   var B58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
   var BAD = /PERMANENT_DELEGATE|TRANSFER_HOOK|FREEZE_AUTHORITY|MINT_AUTHORITY_ACTIVE|HONEYPOT|BUNDLE_DETECTED|MINT_CLOSE/;
   var WARN = /HIGH|MUTABLE|FEE|UNAVAILABLE|CONCENTRATION|LOW_LIQUIDITY|RISK/;
-  var GOOD = /REVOKED|EXCLUDED|OK$/;
+  var GOOD = /REVOKED|EXCLUDED|OK$|VERIFIED|NATIVE_SOL|ISSUER/;
 
   function syncChips() {
     var v = mintInput.value.trim();
@@ -229,4 +229,185 @@
   }
 
   form.addEventListener("submit", function (e) { e.preventDefault(); run(); });
+
+  // ---- tester tabs ----
+  var tabEls = Array.prototype.slice.call(document.querySelectorAll(".tabs .tab"));
+  function selectTab(tab, focus) {
+    tabEls.forEach(function (t) {
+      var on = t === tab;
+      t.setAttribute("aria-selected", on ? "true" : "false");
+      t.setAttribute("tabindex", on ? "0" : "-1");
+      var panel = document.getElementById(t.getAttribute("aria-controls"));
+      if (panel) panel.hidden = !on;
+    });
+    if (focus) tab.focus();
+  }
+  tabEls.forEach(function (t, i) {
+    t.addEventListener("click", function () { selectTab(t, false); });
+    t.addEventListener("keydown", function (e) {
+      if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+      e.preventDefault();
+      var n = tabEls[(i + (e.key === "ArrowRight" ? 1 : tabEls.length - 1)) % tabEls.length];
+      selectTab(n, true);
+    });
+  });
+  if (location.hash === "#batch") { var bt = document.getElementById("tab-batch"); if (bt) selectTab(bt, false); }
+
+  // ---- batch scan tester ----
+  var bForm = $("bt-form");
+  if (bForm) {
+    var bMints = $("bt-mints"), bAmount = $("bt-amount"), bSide = $("bt-side"), bRun = $("bt-run"), bCount = $("bt-count");
+    var bEmpty = $("bt-empty"), bBody = $("bt-body"), bErr = $("bt-error");
+    var presets = Array.prototype.slice.call(document.querySelectorAll("#bt-form .preset"));
+    var NAMES = {
+      "So11111111111111111111111111111111111111112": "wSOL", "mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So": "mSOL",
+      "J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn": "jitoSOL", "bSo13r4TkiE4KumL71LsHTPpL2euBYLFx6h9HP3piy1": "bSOL",
+      "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN": "JUP", "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263": "BONK",
+      "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm": "WIF", "7GCihgDB8fe6KNjn2MYtkzZcRjQy3t9GHdC8uHYmW2hr": "POPCAT",
+      "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v": "USDC", "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo": "PYUSD"
+    };
+    var parseMints = function () {
+      var seen = {}, out = [];
+      bMints.value.split(/[\s,;]+/).forEach(function (m) { m = m.trim(); if (m && !seen[m]) { seen[m] = 1; out.push(m); } });
+      return out;
+    };
+    var syncBatch = function () {
+      var list = parseMints();
+      bCount.textContent = list.length + " / 10";
+      bCount.className = "hint" + (list.length > 10 ? " over" : "");
+      var key = list.join(",");
+      presets.forEach(function (p) { p.setAttribute("aria-pressed", p.getAttribute("data-preset") === key ? "true" : "false"); });
+    };
+    presets.forEach(function (p) {
+      p.addEventListener("click", function () {
+        bMints.value = p.getAttribute("data-preset").split(",").join("\n");
+        syncBatch();
+        runBatch();
+      });
+    });
+    bMints.addEventListener("input", syncBatch);
+    syncBatch();
+
+    var bShowError = function (msg) {
+      bEmpty.hidden = true; bBody.hidden = true; bErr.hidden = false;
+      bErr.textContent = "";
+      var p = document.createElement("p"); p.textContent = msg; bErr.appendChild(p);
+    };
+    var el = function (tag, cls, text) {
+      var e = document.createElement(tag);
+      if (cls) e.className = cls;
+      if (text !== undefined) e.textContent = text;
+      return e;
+    };
+    var renderBatch = function (d, ms, headers) {
+      bErr.hidden = true; bEmpty.hidden = true; bBody.hidden = false;
+      $("bt-safe").textContent = String(d.safeCount || 0);
+      $("bt-caution").textContent = String(d.cautionCount || 0);
+      $("bt-block").textContent = String(d.blockCount || 0);
+      var serverMs = typeof d.latencyMs === "number" ? d.latencyMs : null;
+      $("bt-lat").textContent = String(serverMs !== null ? serverMs : Math.round(ms));
+      var meta = (d.count || 0) + " mint" + (d.count === 1 ? "" : "s") + " · " + (d.errorCount || 0) + " error" + (d.errorCount === 1 ? "" : "s") +
+        " · " + (serverMs !== null ? "server " + serverMs + " ms · " : "") + "round trip " + Math.round(ms) + " ms";
+      var rem = headers.get("x-ratelimit-remaining"), lim = headers.get("x-ratelimit-limit");
+      if (rem !== null && headers.get("x-viper402-tier") === "free") meta += " · free tier " + rem + (lim ? "/" + lim : "") + " left today";
+      $("bt-meta").textContent = meta;
+      var tbody = $("bt-rows");
+      tbody.textContent = "";
+      (d.results || []).forEach(function (r, idx) {
+        var verdict = String(r.verdict || "UNKNOWN").toUpperCase();
+        var tr = el("tr", "bt-row");
+        var tdMint = el("td", "bt-mint");
+        var name = NAMES[r.mint];
+        if (name) tdMint.appendChild(el("b", "", name + " "));
+        tdMint.appendChild(el("code", "", r.mint ? r.mint.slice(0, 4) + "…" + r.mint.slice(-4) : "?"));
+        tdMint.title = r.mint || "";
+        var tdV = el("td");
+        tdV.appendChild(el("span", "pill " + (["SAFE", "CAUTION", "BLOCK"].indexOf(verdict) >= 0 ? verdict : "ERROR"), verdict));
+        var ex = r.execution || {};
+        tr.appendChild(tdMint);
+        tr.appendChild(tdV);
+        tr.appendChild(el("td", "num", typeof r.riskScore === "number" ? String(r.riskScore) : "—"));
+        tr.appendChild(el("td", "num", verdict === "ERROR" ? "—" : fmtPct(ex.priceImpactPct)));
+        tr.appendChild(el("td", "num", typeof ex.recommendedSlippageBps === "number" ? ex.recommendedSlippageBps + " bps" : "—"));
+        var tdBtn = el("td", "num");
+        var btn = el("button", "expand", "Details");
+        btn.type = "button";
+        btn.setAttribute("aria-expanded", "false");
+        btn.setAttribute("aria-controls", "bt-detail-" + idx);
+        tdBtn.appendChild(btn);
+        tr.appendChild(tdBtn);
+        var dr = el("tr", "bt-detail");
+        dr.id = "bt-detail-" + idx;
+        dr.hidden = true;
+        var td = el("td");
+        td.colSpan = 6;
+        if (verdict === "ERROR") td.appendChild(el("p", "bt-err", (r.error || "ERROR") + (r.message ? ": " + r.message : "")));
+        else {
+          var ul = el("ul", "flags");
+          fillList(ul, r.flags, flagClass);
+          td.appendChild(ul);
+          var hm = r.holderMetrics || {};
+          td.appendChild(el("p", "bt-sub", "Top-10 holders " + fmtPct(hm.top10ConcentrationPct) + " · routes " + (ex.routeLabels && ex.routeLabels.length ? ex.routeLabels.join(", ") : "n/a") + (r.cached ? " · cached" : "")));
+        }
+        td.appendChild(el("p", "bt-sub mono", r.mint || ""));
+        var pre = el("pre"); pre.appendChild(el("code", "", JSON.stringify(r, null, 2)));
+        td.appendChild(pre);
+        dr.appendChild(td);
+        btn.addEventListener("click", function () {
+          var open = dr.hidden;
+          dr.hidden = !open;
+          btn.setAttribute("aria-expanded", open ? "true" : "false");
+          btn.textContent = open ? "Hide" : "Details";
+        });
+        tbody.appendChild(tr);
+        tbody.appendChild(dr);
+      });
+      $("bt-raw").textContent = JSON.stringify(d, null, 2);
+    };
+
+    var bInflight = null;
+    var runBatch = function () {
+      var list = parseMints();
+      if (!list.length) { bShowError("Add at least one mint address (comma or newline separated)."); bMints.focus(); return; }
+      if (list.length > 10) { bShowError("A batch holds at most 10 mints; you entered " + list.length + "."); bMints.focus(); return; }
+      var bad = list.filter(function (m) { return !B58.test(m); });
+      if (bad.length) { bShowError("Not a valid Solana mint address: " + bad[0].slice(0, 48) + (bad.length > 1 ? " (and " + (bad.length - 1) + " more)" : "") + "."); bMints.focus(); return; }
+      var amount = parseFloat(bAmount.value);
+      if (!isFinite(amount) || amount <= 0) amount = 1;
+      if (bInflight) bInflight.abort();
+      bInflight = typeof AbortController !== "undefined" ? new AbortController() : null;
+      bRun.disabled = true;
+      bRun.textContent = "Scanning…";
+      var t0 = performance.now();
+      fetch(API + "/v1/batch-preflight", {
+        method: "POST",
+        headers: { "content-type": "application/json", "X-Viper402-Free-Tier": "1" },
+        body: JSON.stringify({ mints: list, amountSol: amount, side: bSide.value }),
+        signal: bInflight ? bInflight.signal : undefined
+      })
+        .then(function (r) {
+          return r.text().then(function (txt) {
+            var data = null;
+            try { data = txt ? JSON.parse(txt) : null; } catch (e) {}
+            return { status: r.status, data: data, headers: r.headers, ms: performance.now() - t0 };
+          });
+        })
+        .then(function (res) {
+          if (res.status === 200 && res.data && res.data.results) { renderBatch(res.data, res.ms, res.headers); return; }
+          if (res.status === 402 || res.status === 429) {
+            bShowError("The free tier for your IP is used up for today (15 calls/day, resets 00:00 UTC). Paid batch calls cost $0.04 USDC via x402 V2.");
+            return;
+          }
+          var d = res.data || {};
+          var detail = d.message || (d.issues && d.issues.map(function (i) { return i.path + ": " + i.message; }).join("; ")) || d.error || "";
+          bShowError("Batch scan failed (HTTP " + res.status + ")" + (detail ? ": " + detail : "") + ".");
+        })
+        .catch(function (e) {
+          if (e && e.name === "AbortError") return;
+          bShowError("Could not reach api.viper402.dev from your browser. Check your connection and try again.");
+        })
+        .then(function () { bRun.disabled = false; bRun.textContent = "Run Batch Scan"; });
+    };
+    bForm.addEventListener("submit", function (e) { e.preventDefault(); runBatch(); });
+  }
 })();
