@@ -1,0 +1,58 @@
+# Viper402
+
+> Pay-per-call (x402 V2, USDC on Solana) pre-trade safety and swap-routing API for autonomous Solana trading agents, plus an MCP server (viper402-mcp). No accounts, no API keys.
+
+- Website: https://viper402.dev/
+- API base URL: https://api.viper402.dev
+- Discovery catalog (schemas, pricing, payment details): https://api.viper402.dev/.well-known/x402
+- Health: https://api.viper402.dev/health
+- x402 version: 2
+- Payment scheme: exact
+- Network (CAIP-2): solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp (Solana Mainnet)
+- Asset: USDC (Solana)
+- Facilitator: https://facilitator.payai.network
+- Payment headers: PAYMENT-REQUIRED (402 response), PAYMENT-SIGNATURE (paid retry), PAYMENT-RESPONSE
+- Free tier: 15 calls/day per IP, resets 00:00 UTC; then HTTP 402 Payment Required
+- Failed calls (4xx/5xx) are not settled.
+
+## Endpoints
+
+### POST /v1/preflight — $0.01 USDC per call
+Pre-execution token safety + execution check: SAFE / CAUTION / BLOCK verdict, 0-100 risk score, flags, Token-2022 extensions, mint/freeze authority, top-10 holder concentration (LP vaults excluded), creation-slot bundle signal, Jupiter price impact, recommended slippage and priority fee. 15-second edge cache.
+
+Input (application/json):
+- mint (string, required): SPL or Token-2022 mint address (base58)
+- amountSol (number, default 1.0): trade size in SOL used for the live quote
+- side ("buy" | "sell", default "buy")
+
+Output fields: mint, verdict, riskScore, flags[], token2022Extensions[], holderMetrics{top10ConcentrationPct, slot0BundleDetected}, execution{priceImpactPct, recommendedSlippageBps, recommendedPriorityFeeMicroLamports, liquidityDepthSolEst, routeLabels[]}, cached, latencyMs
+
+Example:
+curl -s -X POST https://api.viper402.dev/v1/preflight -H 'content-type: application/json' -d '{"mint":"JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN","amountSol":1,"side":"buy"}'
+
+### POST /v1/build-safe-swap — $0.015 USDC per call
+Runs the preflight gate (rejects BLOCK tokens with HTTP 422), builds a Jupiter swap with computed slippage and priority fee, simulates it via Solana RPC simulateTransaction, and returns the unsigned versioned transaction. Non-custodial: the agent signs and sends it.
+
+Input (application/json):
+- userPublicKey (string, required): agent wallet public key (fee payer and signer)
+- inputMint (string, required)
+- outputMint (string, required)
+- amountLamports (string, required): input amount in base units
+- Optional header: Idempotency-Key
+
+Output fields: verdict, swapTransactionBase64, lastValidBlockHeight, simulationUnitsConsumed, slippageBps, quote, preflight[], latencyMs
+
+### Free
+- GET /health
+- GET /.well-known/x402
+
+## MCP
+- Package: viper402-mcp (stdio). Live on npm: npx -y viper402-mcp (https://www.npmjs.com/package/viper402-mcp). Source: https://github.com/viper402dev/viper402
+- Tools: preflight_token ($0.01), build_safe_swap ($0.015)
+- Env: VIPER402_API_URL=https://api.viper402.dev, SOLANA_PRIVATE_KEY (optional; free tier used without it), VIPER402_MAX_PRICE_USDC (default 0.05)
+
+## Verdicts
+- SAFE: no major risk flags found
+- CAUTION: risks such as high holder concentration or mutable metadata
+- BLOCK: critical risk such as an active Token-2022 permanent delegate
+Verdicts are risk signals, not financial advice.

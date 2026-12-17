@@ -1,0 +1,201 @@
+(function () {
+  "use strict";
+  var API = "https://api.viper402.dev";
+
+  // ---- live status pill ----
+  var status = document.getElementById("status");
+  var statusText = document.getElementById("status-text");
+  function setStatus(state, text) {
+    if (!status) return;
+    status.setAttribute("data-state", state);
+    statusText.textContent = text;
+  }
+  function checkHealth() {
+    var ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 8000) : null;
+    fetch(API + "/health", { signal: ctrl ? ctrl.signal : undefined, cache: "no-store" })
+      .then(function (r) { return r.ok ? r.json() : Promise.reject(new Error("HTTP " + r.status)); })
+      .then(function (h) {
+        if (h && h.status === "ok") setStatus("live", "MAINNET LIVE");
+        else setStatus("down", "API DEGRADED");
+      })
+      .catch(function () { setStatus("down", "API UNREACHABLE"); })
+      .then(function () { if (timer) clearTimeout(timer); });
+  }
+  checkHealth();
+  setInterval(checkHealth, 60000);
+
+  // ---- copy buttons ----
+  document.querySelectorAll(".copy").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var el = document.getElementById(btn.getAttribute("data-copy"));
+      if (!el) return;
+      var text = el.textContent;
+      var done = function () {
+        btn.textContent = "Copied";
+        btn.classList.add("done");
+        setTimeout(function () { btn.textContent = "Copy"; btn.classList.remove("done"); }, 1600);
+      };
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(text).then(done, function () { fallbackCopy(text, done); });
+      } else fallbackCopy(text, done);
+    });
+  });
+  function fallbackCopy(text, done) {
+    var ta = document.createElement("textarea");
+    ta.value = text; ta.setAttribute("readonly", ""); ta.style.position = "fixed"; ta.style.opacity = "0";
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand("copy"); done(); } catch (e) {}
+    document.body.removeChild(ta);
+  }
+
+  // ---- live preflight tester ----
+  var form = document.getElementById("pf-form");
+  if (!form) return;
+  var mintInput = document.getElementById("mint");
+  var amountInput = document.getElementById("amount");
+  var sideInput = document.getElementById("side");
+  var runBtn = document.getElementById("run");
+  var chips = Array.prototype.slice.call(document.querySelectorAll(".chip"));
+  var empty = document.getElementById("result-empty");
+  var body = document.getElementById("result-body");
+  var errBox = document.getElementById("result-error");
+
+  var B58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+  var BAD = /PERMANENT_DELEGATE|TRANSFER_HOOK|FREEZE_AUTHORITY|MINT_AUTHORITY_ACTIVE|HONEYPOT|BUNDLE_DETECTED|MINT_CLOSE/;
+  var WARN = /HIGH|MUTABLE|FEE|UNAVAILABLE|CONCENTRATION|LOW_LIQUIDITY|RISK/;
+  var GOOD = /REVOKED|EXCLUDED|OK$/;
+
+  function syncChips() {
+    var v = mintInput.value.trim();
+    chips.forEach(function (c) { c.setAttribute("aria-pressed", c.getAttribute("data-mint") === v ? "true" : "false"); });
+  }
+  chips.forEach(function (c) {
+    c.addEventListener("click", function () {
+      mintInput.value = c.getAttribute("data-mint");
+      syncChips();
+      run();
+    });
+  });
+  mintInput.addEventListener("input", syncChips);
+  syncChips();
+
+  function $(id) { return document.getElementById(id); }
+  function fmtPct(n) { return typeof n === "number" && isFinite(n) ? (Math.round(n * 100) / 100) + "%" : "n/a"; }
+  function flagClass(f) {
+    if (GOOD.test(f)) return "good";
+    if (BAD.test(f)) return "bad";
+    if (WARN.test(f)) return "warn";
+    return "";
+  }
+  function fillList(ul, items, classify) {
+    ul.textContent = "";
+    (items || []).forEach(function (f) {
+      var li = document.createElement("li");
+      li.textContent = String(f);
+      var cls = classify ? classify(String(f)) : "";
+      if (cls) li.className = cls;
+      ul.appendChild(li);
+    });
+    if (!items || !items.length) {
+      var li = document.createElement("li");
+      li.textContent = "none";
+      ul.appendChild(li);
+    }
+  }
+  function showError(msg) {
+    empty.hidden = true; body.hidden = true; errBox.hidden = false;
+    errBox.textContent = "";
+    var p = document.createElement("p");
+    p.textContent = msg;
+    errBox.appendChild(p);
+  }
+
+  function render(d, roundTripMs, headers) {
+    errBox.hidden = true; empty.hidden = true; body.hidden = false;
+    var verdict = String(d.verdict || "UNKNOWN").toUpperCase();
+    var v = $("verdict");
+    v.textContent = verdict;
+    v.className = "verdict " + (["SAFE", "CAUTION", "BLOCK"].indexOf(verdict) >= 0 ? verdict : "");
+    var score = typeof d.riskScore === "number" ? Math.max(0, Math.min(100, d.riskScore)) : 0;
+    $("score-num").textContent = String(score);
+    $("score-bar").style.width = score + "%";
+    $("score-meter").setAttribute("aria-valuenow", String(score));
+
+    var lat = $("latency");
+    lat.textContent = "";
+    var l1 = document.createElement("div");
+    l1.innerHTML = "Server <b></b>";
+    l1.querySelector("b").textContent = (typeof d.latencyMs === "number" ? d.latencyMs + " ms" : "n/a") + (d.cached ? " · cached" : " · uncached");
+    var l2 = document.createElement("div");
+    l2.innerHTML = "Round trip <b></b>";
+    l2.querySelector("b").textContent = Math.round(roundTripMs) + " ms";
+    lat.appendChild(l1); lat.appendChild(l2);
+    var rem = headers.get("x-ratelimit-remaining");
+    var lim = headers.get("x-ratelimit-limit");
+    if (rem !== null && headers.get("x-viper402-tier") === "free") {
+      var l3 = document.createElement("div");
+      l3.textContent = "Free tier: " + rem + (lim ? "/" + lim : "") + " left today";
+      lat.appendChild(l3);
+    }
+
+    var hm = d.holderMetrics || {};
+    var ex = d.execution || {};
+    $("m-holders").textContent = fmtPct(hm.top10ConcentrationPct);
+    $("m-impact").textContent = fmtPct(ex.priceImpactPct);
+    $("m-slip").textContent = typeof ex.recommendedSlippageBps === "number" ? ex.recommendedSlippageBps + " bps" : "n/a";
+    $("m-fee").textContent = typeof ex.recommendedPriorityFeeMicroLamports === "number" ? ex.recommendedPriorityFeeMicroLamports.toLocaleString("en-US") + " µL/CU" : "n/a";
+    $("m-bundle").textContent = hm.slot0BundleDetected ? "Detected" : "Not detected";
+    $("m-routes").textContent = ex.routeLabels && ex.routeLabels.length ? ex.routeLabels.join(", ") : "n/a";
+    fillList($("flags"), d.flags, flagClass);
+    var exts = d.token2022Extensions || [];
+    $("ext-wrap").hidden = !exts.length;
+    fillList($("exts"), exts, null);
+    $("m-mint").textContent = d.mint || mintInput.value.trim();
+    $("raw-json").textContent = JSON.stringify(d, null, 2);
+  }
+
+  var inflight = null;
+  function run() {
+    var mint = mintInput.value.trim();
+    if (!B58.test(mint)) { showError("That doesn't look like a Solana mint address. Paste a base58 address (32–44 characters)."); mintInput.focus(); return; }
+    var amount = parseFloat(amountInput.value);
+    if (!isFinite(amount) || amount <= 0) amount = 1;
+    if (inflight) inflight.abort();
+    inflight = typeof AbortController !== "undefined" ? new AbortController() : null;
+    runBtn.disabled = true;
+    runBtn.textContent = "Running…";
+    var t0 = performance.now();
+    fetch(API + "/v1/preflight", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ mint: mint, amountSol: amount, side: sideInput.value }),
+      signal: inflight ? inflight.signal : undefined
+    })
+      .then(function (r) {
+        return r.text().then(function (txt) {
+          var data = null;
+          try { data = txt ? JSON.parse(txt) : null; } catch (e) {}
+          return { status: r.status, data: data, headers: r.headers, ms: performance.now() - t0 };
+        });
+      })
+      .then(function (res) {
+        if (res.status === 200 && res.data && res.data.verdict) { render(res.data, res.ms, res.headers); return; }
+        if (res.status === 402) {
+          showError("The free tier for your IP is used up for today (15 calls/day, resets 00:00 UTC). Paid calls use x402 V2: HTTP 402 with a PAYMENT-REQUIRED header. See the x402 catalog for details.");
+          return;
+        }
+        if (res.status === 429) { showError("Daily free tier used up; it resets at 00:00 UTC."); return; }
+        var d = res.data || {};
+        var detail = d.message || (d.issues && d.issues.map(function (i) { return i.path + ": " + i.message; }).join("; ")) || d.error || "";
+        showError("Preflight failed (HTTP " + res.status + ")" + (detail ? ": " + detail : "") + ".");
+      })
+      .catch(function (e) {
+        if (e && e.name === "AbortError") return;
+        showError("Could not reach api.viper402.dev from your browser. Check your connection and try again.");
+      })
+      .then(function () { runBtn.disabled = false; runBtn.textContent = "Run Preflight"; });
+  }
+
+  form.addEventListener("submit", function (e) { e.preventDefault(); run(); });
+})();

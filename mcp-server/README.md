@@ -1,0 +1,77 @@
+# viper402-mcp
+
+MCP server for the [Viper402](https://viper402.dev) x402 Solana pre-trade safety & safe-swap API. It exposes two tools to AI agents over stdio: `preflight_token` and `build_safe_swap`.
+
+- Website: https://viper402.dev
+- Source: https://github.com/viper402dev/viper402
+- npm: https://www.npmjs.com/package/viper402-mcp
+
+## Install / run
+
+No install needed. Run it straight from npm:
+
+```bash
+npx -y viper402-mcp
+```
+
+Requires Node.js 22 or newer.
+
+## Configure your MCP client
+
+Works with Claude Code, Cursor, Codex, elizaOS, and any MCP-compatible host.
+
+**Claude Code**
+
+```bash
+claude mcp add viper402 -e VIPER402_API_URL=https://api.viper402.dev -- npx -y viper402-mcp
+```
+
+**Claude Desktop / Cursor** (`mcp.json`)
+
+```json
+{
+  "mcpServers": {
+    "viper402": {
+      "command": "npx",
+      "args": ["-y", "viper402-mcp"],
+      "env": {
+        "VIPER402_API_URL": "https://api.viper402.dev",
+        "SOLANA_PRIVATE_KEY": "<optional: agent wallet secret key, base58 or JSON array>"
+      }
+    }
+  }
+}
+```
+
+**Codex** (`~/.codex/config.toml`)
+
+```toml
+[mcp_servers.viper402]
+command = "npx"
+args = ["-y", "viper402-mcp"]
+
+[mcp_servers.viper402.env]
+VIPER402_API_URL = "https://api.viper402.dev"
+```
+
+## Tools
+
+| Tool | Cost | What it does |
+| --- | --- | --- |
+| `preflight_token` | $0.01 USDC | Before buying or selling a Solana token, get a SAFE / CAUTION / BLOCK verdict, risk score and flags (mint/freeze authority, Token-2022 extensions, holder concentration, launch bundles), plus live Jupiter price impact, recommended slippage and priority fee. |
+| `build_safe_swap` | $0.015 USDC | Runs the safety gate (refuses BLOCK tokens), builds a Jupiter swap with computed slippage and priority fee, simulates it, and returns an **unsigned** base64 transaction. It never signs or sends swaps. |
+
+## Environment variables
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `VIPER402_API_URL` | `https://api.viper402.dev` | Viper402 API base URL. |
+| `SOLANA_PRIVATE_KEY` | unset | Optional agent wallet secret key (base58 or JSON byte array) holding USDC. Without it, the 15 calls/day free tier is used. |
+| `VIPER402_MAX_PRICE_USDC` | `0.05` | Per-call spend cap for x402 payments. |
+| `SOLANA_RPC_URL` | x402 default | Optional RPC used by the x402 client to build payments. |
+
+Payments use x402 V2 (exact scheme, USDC on Solana) and only happen when `SOLANA_PRIVATE_KEY` is set and the free tier is exhausted.
+
+## License
+
+MIT
