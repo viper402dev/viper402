@@ -82,7 +82,7 @@
           "Jupiter quote price impact and recommended slippage",
           "Pre-simulated unsigned Jupiter swap transactions",
           "x402 V2 pay-per-call in USDC on Solana, no API keys",
-          "MCP server with preflight_token and build_safe_swap tools"
+          "MCP server with preflight_token, batch_preflight_tokens and build_safe_swap tools"
         ],
         "offers": [
           {
@@ -92,6 +92,15 @@
             "price": "0.01",
             "priceCurrency": "USD",
             "url": "https://api.viper402.dev/v1/preflight",
+            "availability": "https://schema.org/InStock"
+          },
+          {
+            "@type": "Offer",
+            "name": "POST /v1/batch-preflight",
+            "description": "Batch pre-trade safety preflight for up to 10 Solana mints in one call",
+            "price": "0.04",
+            "priceCurrency": "USD",
+            "url": "https://api.viper402.dev/v1/batch-preflight",
             "availability": "https://schema.org/InStock"
           },
           {
@@ -147,7 +156,7 @@
           {
             "@type": "Question",
             "name": "How do I connect Viper402 to Claude, Cursor, elizaOS or Solana Agent Kit?",
-            "acceptedAnswer": { "@type": "Answer", "text": "Use the viper402-mcp MCP server, which exposes the preflight_token and build_safe_swap tools over stdio and can be configured in any MCP client. Agents that speak HTTP can call the REST endpoints directly and handle x402 payments with @x402/fetch and @x402/svm." }
+            "acceptedAnswer": { "@type": "Answer", "text": "Use the viper402-mcp MCP server, which exposes the preflight_token, batch_preflight_tokens and build_safe_swap tools over stdio and can be configured in any MCP client. Agents that speak HTTP can call the REST endpoints directly and handle x402 payments with @x402/fetch and @x402/svm." }
           }
         ]
       }
@@ -176,6 +185,17 @@
       </a>
     </div>
   </header>
+
+  <div class="statusbar" id="statusbar" data-state="checking" role="status" aria-live="polite">
+    <div class="wrap statusbar-inner">
+      <span class="sb-item sb-state"><span class="dot" aria-hidden="true"></span><span id="sb-state-text">Checking API…</span></span>
+      <span class="sb-sep" aria-hidden="true"></span>
+      <span class="sb-item" title="Round-trip latency from your browser to the Cloudflare edge (GET /health)"><span class="sb-label">Latency</span> <b id="sb-latency">— ms</b></span>
+      <span class="sb-sep" aria-hidden="true"></span>
+      <span class="sb-item sb-endpoints"><b>3</b> paid endpoints <span class="sb-muted">(x402 V2 · Solana USDC)</span></span>
+      <a class="sb-link" href="https://api.viper402.dev/health" target="_blank" rel="noopener">api.viper402.dev/health <span aria-hidden="true">↗</span></a>
+    </div>
+  </div>
 
   <main id="main">
     <section class="hero" aria-labelledby="hero-title">
@@ -279,8 +299,8 @@
       <div class="wrap">
         <div class="section-head">
           <p class="kicker">Endpoints</p>
-          <h2 id="endpoints-title">Two calls between your agent and a bad trade</h2>
-          <p>Base URL <code>https://api.viper402.dev</code>. Both paid endpoints accept JSON and answer with JSON.</p>
+          <h2 id="endpoints-title">Three calls between your agent and a bad trade</h2>
+          <p>Base URL <code>https://api.viper402.dev</code>. All paid endpoints accept JSON and answer with JSON.</p>
         </div>
 
         <div class="cards" id="pricing">
@@ -307,6 +327,26 @@
           </article>
 
           <article class="card card-alt">
+            <div class="card-head">
+              <h3><span class="method">POST</span> /v1/batch-preflight</h3>
+              <p class="price"><b>$0.04</b> USDC <span>/ call</span></p>
+            </div>
+            <p>Preflight a whole watchlist of up to 10 mints in one paid call.</p>
+            <ul class="ticks">
+              <li>1–10 mints per call, duplicates removed automatically</li>
+              <li>Full preflight verdict, risk score &amp; execution hints per mint</li>
+              <li>Summary counts: <code>safeCount</code>, <code>cautionCount</code>, <code>blockCount</code>, <code>errorCount</code></li>
+              <li>Runs mints in parallel with bounded concurrency</li>
+              <li>Per-mint error isolation: one bad mint returns <code>ERROR</code>, not a failed batch</li>
+              <li>Shares the 15-second edge cache with <code>/v1/preflight</code></li>
+            </ul>
+            <div class="code">
+              <div class="code-bar"><span>curl</span><button type="button" class="copy" data-copy="curl-batch">Copy</button></div>
+              <pre><code id="curl-batch">curl -s -X POST https://api.viper402.dev/v1/batch-preflight   -H 'content-type: application/json'   -d '{"mints":["JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN","DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263"],"amountSol":1,"side":"buy"}'</code></pre>
+            </div>
+          </article>
+
+          <article class="card card-wide">
             <div class="card-head">
               <h3><span class="method">POST</span> /v1/build-safe-swap</h3>
               <p class="price"><b>$0.015</b> USDC <span>/ call</span></p>
@@ -347,7 +387,7 @@
         <div class="section-head">
           <p class="kicker">MCP Server</p>
           <h2 id="mcp-title">Plug Viper402 into your agent stack</h2>
-          <p><code>viper402-mcp</code> is a stdio MCP server with two tools: <code>preflight_token</code> ($0.01) and <code>build_safe_swap</code> ($0.015). It works with Claude Code, Cursor, and any MCP-compatible host such as elizaOS or a Solana Agent Kit agent. Without <code>SOLANA_PRIVATE_KEY</code> it opts in to the free tier automatically.</p>
+          <p><code>viper402-mcp</code> is a stdio MCP server with three tools: <code>preflight_token</code> ($0.01), <code>batch_preflight_tokens</code> ($0.04, up to 10 mints) and <code>build_safe_swap</code> ($0.015). It works with Claude Code, Cursor, and any MCP-compatible host such as elizaOS or a Solana Agent Kit agent. Without <code>SOLANA_PRIVATE_KEY</code> it opts in to the free tier automatically.</p>
         </div>
 
         <div class="grid-2">
@@ -396,7 +436,7 @@ console.log(await res.json());</code></pre>
 
         <ol class="steps">
           <li><b>Add the MCP server</b><span>Drop the config into your client's MCP settings. <code>VIPER402_MAX_PRICE_USDC</code> caps spend per call (default 0.05).</span></li>
-          <li><b>Ask before trading</b><span>Your agent calls <code>preflight_token</code> and reads the verdict, flags and recommended slippage.</span></li>
+          <li><b>Ask before trading</b><span>Your agent calls <code>preflight_token</code> (or <code>batch_preflight_tokens</code> for a whole watchlist) and reads the verdict, flags and recommended slippage.</span></li>
           <li><b>Build, then sign locally</b><span><code>build_safe_swap</code> returns an unsigned, simulated transaction. It never signs or sends swaps.</span></li>
         </ol>
         <p class="note"><strong>Live on npm:</strong> <code>viper402-mcp</code> is published on npm, so <code>npx -y viper402-mcp</code> works out of the box. See it on <a href="https://www.npmjs.com/package/viper402-mcp" target="_blank" rel="noopener">npm</a> and on <a href="https://github.com/viper402dev/viper402" target="_blank" rel="noopener">GitHub</a>. Agents can also call the REST endpoints directly via the <a href="https://api.viper402.dev/.well-known/x402" target="_blank" rel="noopener">x402 discovery catalog</a>.</p>
@@ -440,7 +480,7 @@ console.log(await res.json());</code></pre>
           </details>
           <details>
             <summary><h3>How do I connect Viper402 to Claude, Cursor, elizaOS or Solana Agent Kit?</h3></summary>
-            <p>Use the <code>viper402-mcp</code> MCP server, which exposes the <code>preflight_token</code> and <code>build_safe_swap</code> tools over stdio and can be configured in any MCP client. Agents that speak HTTP can call the REST endpoints directly and handle x402 payments with <code>@x402/fetch</code> and <code>@x402/svm</code>.</p>
+            <p>Use the <code>viper402-mcp</code> MCP server, which exposes the <code>preflight_token</code>, <code>batch_preflight_tokens</code> and <code>build_safe_swap</code> tools over stdio and can be configured in any MCP client. Agents that speak HTTP can call the REST endpoints directly and handle x402 payments with <code>@x402/fetch</code> and <code>@x402/svm</code>.</p>
           </details>
         </div>
       </div>

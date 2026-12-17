@@ -10,17 +10,48 @@
     status.setAttribute("data-state", state);
     statusText.textContent = text;
   }
-  function checkHealth() {
+  // ---- live status strip (health + client-to-edge latency) ----
+  var bar = document.getElementById("statusbar");
+  var barText = document.getElementById("sb-state-text");
+  var barLatency = document.getElementById("sb-latency");
+  function setBar(state, text, ms) {
+    if (!bar) return;
+    bar.setAttribute("data-state", state);
+    barText.textContent = text;
+    barLatency.textContent = typeof ms === "number" ? ms + " ms" : "— ms";
+  }
+  function now() { return typeof performance !== "undefined" && performance.now ? performance.now() : Date.now(); }
+  function pingHealth() {
     var ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
     var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 8000) : null;
-    fetch(API + "/health", { signal: ctrl ? ctrl.signal : undefined, cache: "no-store" })
-      .then(function (r) { return r.ok ? r.json() : Promise.reject(new Error("HTTP " + r.status)); })
-      .then(function (h) {
-        if (h && h.status === "ok") setStatus("live", "MAINNET LIVE");
-        else setStatus("down", "API DEGRADED");
+    var t0 = now();
+    return fetch(API + "/health?t=" + Date.now(), { signal: ctrl ? ctrl.signal : undefined, cache: "no-store" })
+      .then(function (r) {
+        var ms = Math.round(now() - t0);
+        if (!r.ok) return { ok: false, ms: ms };
+        return r.json().then(function (h) { return { ok: !!h && h.status === "ok", ms: ms }; });
       })
-      .catch(function () { setStatus("down", "API UNREACHABLE"); })
-      .then(function () { if (timer) clearTimeout(timer); });
+      .then(function (res) { if (timer) clearTimeout(timer); return res; },
+            function (e) { if (timer) clearTimeout(timer); throw e; });
+  }
+  function checkHealth() {
+    // The first request pays for DNS + TLS; a second warm request measures the real round trip.
+    pingHealth()
+      .then(function (first) {
+        return pingHealth().then(function (second) {
+          return { ok: first.ok && second.ok, ms: Math.min(first.ms, second.ms) };
+        }, function () { return first; });
+      })
+      .then(function (res) {
+        var slow = res.ms > 1500;
+        if (res.ok) setStatus("live", "MAINNET LIVE"); else setStatus("down", "API DEGRADED");
+        if (res.ok && !slow) setBar("live", "API Operational", res.ms);
+        else setBar("degraded", "Degraded", res.ms);
+      })
+      .catch(function () {
+        setStatus("down", "API UNREACHABLE");
+        setBar("down", "API Unreachable");
+      });
   }
   checkHealth();
   setInterval(checkHealth, 60000);

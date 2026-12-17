@@ -69,7 +69,7 @@ async function main() {
   const paid = payer !== null;
   log("API=" + API + " mode=" + (paid ? "x402-paid payer=" + payer : "free-tier"));
 
-  const server = new McpServer({ name: "viper402", version: "0.1.2" });
+  const server = new McpServer({ name: "viper402", version: "0.2.0" });
 
   server.registerTool("preflight_token", {
     title: "Solana token preflight safety check",
@@ -81,6 +81,17 @@ async function main() {
     },
     annotations: { readOnlyHint: true, openWorldHint: true },
   }, async (args) => call(f, "/v1/preflight", args, paid));
+
+  server.registerTool("batch_preflight_tokens", {
+    title: "Batch Solana token preflight (up to 10 mints)",
+    description: "Preflight a whole watchlist in one call: returns a SAFE/CAUTION/BLOCK verdict, risk score, flags and execution hints for each of 1-10 Solana mints (duplicates removed), plus safeCount/cautionCount/blockCount/errorCount totals. A mint that fails is reported with verdict ERROR without failing the batch. Costs $0.04 USDC per call via x402 (counts as 1 of the 15 free calls/day).",
+    inputSchema: {
+      mints: z.array(base58).min(1).max(10).describe("1 to 10 SPL or Token-2022 mint addresses"),
+      amountSol: z.number().positive().optional().describe("Trade size in SOL used for each quote (default 1.0)"),
+      side: z.enum(["buy", "sell"]).optional().describe("Default buy"),
+    },
+    annotations: { readOnlyHint: true, openWorldHint: true },
+  }, async (args) => call(f, "/v1/batch-preflight", args, paid));
 
   server.registerTool("build_safe_swap", {
     title: "Build a preflight-gated, simulated Jupiter swap",

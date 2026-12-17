@@ -9,6 +9,7 @@ Default URL: **https://api.viper402.dev**
 | GET /health | free | status, network, paywall mode |
 | GET /, GET /.well-known/x402 | free | discovery catalog (schemas, pricing, CAIP-2 network, facilitator) |
 | POST /v1/preflight | $0.01 | SAFE/CAUTION/BLOCK verdict, risk score, flags, Token-2022 extensions, holder concentration, launch bundle, price impact, slippage & priority fee |
+| POST /v1/batch-preflight | $0.04 | /v1/preflight for 1-10 mints in one call (deduped, bounded concurrency, per-mint ERROR isolation) + safe/caution/block/error counts |
 | POST /v1/build-safe-swap | $0.015 | preflight gate (422 on BLOCK) -> Jupiter swap -> Helius simulation -> unsigned tx |
 
 - Unpaid `/v1/*` calls return HTTP 402 by default, with x402 V2 headers (PAYMENT-REQUIRED / PAYMENT-SIGNATURE / PAYMENT-RESPONSE), settled by PayAI (https://facilitator.payai.network) on solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp (devnet: solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1).
@@ -25,6 +26,7 @@ src/config.ts                typed config from c.env bindings
 src/catalog.ts               discovery doc + JSON schemas
 src/durable/rateLimiter.ts   RateLimiterDO (checkAndIncrement / checkNonce)
 src/services/preflight.ts    Solana RPC + Jupiter parallel risk & quote engine
+src/services/batchPreflight.ts  /v1/batch-preflight: up to 10 mints, bounded concurrency, per-mint error isolation
 src/services/swapBuilder.ts  Jupiter swap build + simulateTransaction via the configured RPC
 src/services/cache.ts        caches.default wrapper
 src/services/limiter.ts      client IP + DO helpers
@@ -59,6 +61,8 @@ curl -s https://api.viper402.dev/health
 curl -s https://api.viper402.dev/.well-known/x402 | jq
 curl -s -X POST https://api.viper402.dev/v1/preflight -H 'content-type: application/json' \
   -d '{"mint":"JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN","amountSol":1,"side":"buy"}' | jq
+curl -s -X POST https://api.viper402.dev/v1/batch-preflight -H 'content-type: application/json' \
+  -d '{"mints":["JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN","DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263"],"amountSol":1}' | jq
 curl -s -X POST https://api.viper402.dev/v1/build-safe-swap -H 'content-type: application/json' \
   -d '{"userPublicKey":"<WALLET>","inputMint":"So11111111111111111111111111111111111111112","outputMint":"JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN","amountLamports":"100000000"}' | jq
 ```
@@ -67,7 +71,7 @@ curl -s -X POST https://api.viper402.dev/v1/build-safe-swap -H 'content-type: ap
 ```bash
 claude mcp add viper402 -e VIPER402_API_URL=https://api.viper402.dev -e SOLANA_PRIVATE_KEY=... -- npx -y viper402-mcp
 ```
-Live on npm: [`viper402-mcp`](https://www.npmjs.com/package/viper402-mcp) (`npx -y viper402-mcp`). Source: https://github.com/viper402dev/viper402. See mcp-server/README.md; to run from source: cd mcp-server && npm ci && npm run build && node dist/index.js
+Tools: `preflight_token` ($0.01), `batch_preflight_tokens` ($0.04, up to 10 mints) and `build_safe_swap` ($0.015). Live on npm: [`viper402-mcp`](https://www.npmjs.com/package/viper402-mcp) (`npx -y viper402-mcp`). Source: https://github.com/viper402dev/viper402. See mcp-server/README.md; to run from source: cd mcp-server && npm ci && npm run build && node dist/index.js
 
 ## Notes
 - Cold calls run three upstream branches in parallel, each capped by PREFLIGHT_BUDGET_MS; cache hits are typically well under 100ms.

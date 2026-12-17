@@ -89,6 +89,74 @@ export const swapExample = {
   latencyMs: 640,
 };
 
+export const batchInputSchema = {
+  type: "object",
+  required: ["mints"],
+  properties: {
+    mints: {
+      type: "array",
+      minItems: 1,
+      maxItems: 10,
+      items: { type: "string", description: "SPL or Token-2022 mint address (base58)" },
+      description: "1 to 10 mint addresses (duplicates are removed)",
+    },
+    amountSol: { type: "number", default: 1.0, description: "Trade size in SOL used for each live quote" },
+    side: { type: "string", enum: ["buy", "sell"], default: "buy" },
+  },
+  additionalProperties: false,
+} as const;
+
+export const batchOutputSchema = {
+  type: "object",
+  required: ["count", "safeCount", "cautionCount", "blockCount", "errorCount", "results", "latencyMs"],
+  properties: {
+    count: { type: "integer" },
+    safeCount: { type: "integer" },
+    cautionCount: { type: "integer" },
+    blockCount: { type: "integer" },
+    errorCount: { type: "integer" },
+    amountSol: { type: "number" },
+    side: { type: "string", enum: ["buy", "sell"] },
+    results: {
+      type: "array",
+      description: "One entry per unique mint, in request order. Failed mints have verdict ERROR with error and message fields.",
+      items: {
+        oneOf: [
+          preflightOutputSchema,
+          {
+            type: "object",
+            required: ["mint", "verdict", "error"],
+            properties: { mint: { type: "string" }, verdict: { type: "string", enum: ["ERROR"] }, error: { type: "string" }, message: { type: "string" } },
+          },
+        ],
+      },
+    },
+    latencyMs: { type: "integer" },
+  },
+} as const;
+
+export const batchExample = {
+  count: 2,
+  safeCount: 1,
+  cautionCount: 1,
+  blockCount: 0,
+  errorCount: 0,
+  amountSol: 1,
+  side: "buy",
+  results: [
+    preflightExample,
+    {
+      ...preflightExample,
+      mint: "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+      verdict: "CAUTION",
+      riskScore: 35,
+      flags: ["MINT_REVOKED", "FREEZE_REVOKED", "METADATA_MUTABLE", "HIGH_CONCENTRATION"],
+      holderMetrics: { top10ConcentrationPct: 41.2, slot0BundleDetected: false },
+    },
+  ],
+  latencyMs: 410,
+};
+
 export function discoveryDocument(config: Config) {
   const base = config.publicBaseUrl;
   const endpoints = [
@@ -100,6 +168,15 @@ export function discoveryDocument(config: Config) {
       inputSchema: preflightInputSchema,
       outputSchema: preflightOutputSchema,
       example: { input: { mint: preflightExample.mint, amountSol: 1, side: "buy" }, output: preflightExample },
+    },
+    {
+      resource: base + "/v1/batch-preflight",
+      method: "POST",
+      description: "Batch pre-trade safety preflight for up to 10 Solana mints in one call: per-mint SAFE/CAUTION/BLOCK verdicts, risk scores and execution hints, plus summary counts. Failed mints are isolated as verdict ERROR.",
+      price: config.priceUsd.batchPreflight,
+      inputSchema: batchInputSchema,
+      outputSchema: batchOutputSchema,
+      example: { input: { mints: batchExample.results.map((r) => r.mint), amountSol: 1, side: "buy" }, output: batchExample },
     },
     {
       resource: base + "/v1/build-safe-swap",
@@ -193,6 +270,7 @@ export function openApiDocument(config: Config) {
         "Headless pre-trade safety & swap-routing intelligence for autonomous Solana trading agents. Pay per call in USDC on Solana via x402 V2. No accounts, no API keys.",
       "x-guidance":
         "POST /v1/preflight with a JSON body {\"mint\":\"<SPL or Token-2022 mint>\"} to get a SAFE/CAUTION/BLOCK verdict, risk score, flags, and recommended slippage and priority fee ($0.01 USDC). " +
+        "POST /v1/batch-preflight with {\"mints\":[\"<mint>\", ...]} (1 to 10 mints) to preflight a whole watchlist in one call and get per-mint verdicts plus SAFE/CAUTION/BLOCK/ERROR counts ($0.04 USDC). " +
         "POST /v1/build-safe-swap with {\"userPublicKey\",\"inputMint\",\"outputMint\",\"amountLamports\"} to get a preflight-gated, simulated unsigned Jupiter swap transaction ($0.015 USDC). " +
         "By default, unpaid /v1/* calls receive HTTP 402 with a base64 x402 V2 challenge in the PAYMENT-REQUIRED header. Retry with the signed payment in the PAYMENT-SIGNATURE header. " +
         "An optional free tier of 15 calls/day per IP is opt-in: send the header X-Viper402-Free-Tier: 1 (or true), or add ?free=1 (or ?free=true); once it is used up, those calls also receive HTTP 402. " +
@@ -212,6 +290,15 @@ export function openApiDocument(config: Config) {
         preflightInputSchema,
         preflightOutputSchema,
         preflightExample,
+      ),
+      "/v1/batch-preflight": paid(
+        "batch_preflight",
+        "Batch Solana token pre-trade safety preflight (up to 10 mints)",
+        "Batch pre-trade safety preflight for up to 10 Solana mints in one call: per-mint SAFE/CAUTION/BLOCK verdicts, risk scores and execution hints, plus summary counts. Failed mints are isolated as verdict ERROR.",
+        config.priceUsd.batchPreflight,
+        batchInputSchema,
+        batchOutputSchema,
+        batchExample,
       ),
       "/v1/build-safe-swap": paid(
         "build_safe_swap",

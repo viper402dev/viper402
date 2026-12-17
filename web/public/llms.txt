@@ -31,6 +31,19 @@ Output fields: mint, verdict, riskScore, flags[], token2022Extensions[], holderM
 Example:
 curl -s -X POST https://api.viper402.dev/v1/preflight -H 'content-type: application/json' -d '{"mint":"JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN","amountSol":1,"side":"buy"}'
 
+### POST /v1/batch-preflight — $0.04 USDC per call
+Batch version of /v1/preflight for up to 10 mints in one call. Mints run in parallel with bounded concurrency; a mint that fails is returned with verdict "ERROR" (error, message) without failing the batch. Shares the 15-second edge cache with /v1/preflight.
+
+Input (application/json):
+- mints (string[], required): 1 to 10 SPL or Token-2022 mint addresses (base58); duplicates are removed
+- amountSol (number, default 1.0): trade size in SOL used for each live quote
+- side ("buy" | "sell", default "buy")
+
+Output fields: count, safeCount, cautionCount, blockCount, errorCount, amountSol, side, results[] (one /v1/preflight result per mint, in request order), latencyMs
+
+Example:
+curl -s -X POST https://api.viper402.dev/v1/batch-preflight -H 'content-type: application/json' -d '{"mints":["JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN","DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263"]}'
+
 ### POST /v1/build-safe-swap — $0.015 USDC per call
 Runs the preflight gate (rejects BLOCK tokens with HTTP 422), builds a Jupiter swap with computed slippage and priority fee, simulates it via Solana RPC simulateTransaction, and returns the unsigned versioned transaction. Non-custodial: the agent signs and sends it.
 
@@ -46,10 +59,11 @@ Output fields: verdict, swapTransactionBase64, lastValidBlockHeight, simulationU
 ### Free
 - GET /health
 - GET /.well-known/x402
+- GET /openapi.json
 
 ## MCP
 - Package: viper402-mcp (stdio). Live on npm: npx -y viper402-mcp (https://www.npmjs.com/package/viper402-mcp). Source: https://github.com/viper402dev/viper402
-- Tools: preflight_token ($0.01), build_safe_swap ($0.015)
+- Tools: preflight_token ($0.01), batch_preflight_tokens ($0.04, up to 10 mints), build_safe_swap ($0.015)
 - Env: VIPER402_API_URL=https://api.viper402.dev, SOLANA_PRIVATE_KEY (optional; without it the server opts in to the free tier via X-Viper402-Free-Tier: 1), VIPER402_MAX_PRICE_USDC (default 0.05)
 
 ## Verdicts

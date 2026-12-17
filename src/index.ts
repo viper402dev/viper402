@@ -6,9 +6,10 @@ import { ExactSvmScheme } from "@x402/svm/exact/server";
 import { bazaarResourceServerExtension, declareDiscoveryExtension } from "@x402/extensions/bazaar";
 import { ZodError } from "zod";
 import { loadConfig, VERSION, type Config, type Env } from "./config.js";
-import { discoveryDocument, openApiDocument, preflightExample, preflightInputSchema, preflightOutputSchema, swapExample, swapInputSchema, swapOutputSchema } from "./catalog.js";
+import { batchExample, batchInputSchema, batchOutputSchema, discoveryDocument, openApiDocument, preflightExample, preflightInputSchema, preflightOutputSchema, swapExample, swapInputSchema, swapOutputSchema } from "./catalog.js";
 import { claimNonce, clientIp, freeTierKey, freeTierStub } from "./services/limiter.js";
 import { runPreflight } from "./services/preflight.js";
+import { runBatchPreflight } from "./services/batchPreflight.js";
 import { buildSafeSwap, SwapBlockedError } from "./services/swapBuilder.js";
 import { UpstreamError } from "./services/upstream.js";
 
@@ -140,6 +141,19 @@ function getPaywall(cfg: Config): MiddlewareHandler | null {
           output: { example: preflightExample, schema: preflightOutputSchema as unknown as Record<string, unknown> },
         }),
       },
+      "POST /v1/batch-preflight": {
+        accepts: accept(cfg.priceUsd.batchPreflight),
+        description: "Batch Solana pre-trade token safety preflight for up to 10 mints in one call (per-mint verdicts + SAFE/CAUTION/BLOCK summary)",
+        mimeType: "application/json",
+        serviceName: cfg.serviceName,
+        tags: ["solana", "trading", "safety", "agents", "batch"],
+        extensions: declareDiscoveryExtension({
+          bodyType: "json",
+          input: { mints: batchExample.results.map((r) => r.mint), amountSol: 1, side: "buy" },
+          inputSchema: batchInputSchema as unknown as Record<string, unknown>,
+          output: { example: batchExample, schema: batchOutputSchema as unknown as Record<string, unknown> },
+        }),
+      },
       "POST /v1/build-safe-swap": {
         accepts: accept(cfg.priceUsd.buildSafeSwap),
         description: "Preflight-gated Jupiter swap transaction, simulated via Helius before it is returned",
@@ -211,6 +225,12 @@ app.post("/v1/preflight", async (c) => {
   const body = await c.req.json().catch(() => null);
   if (!body) return c.json({ error: "INVALID_JSON" }, 400);
   return c.json(await runPreflight(c.get("cfg"), body));
+});
+
+app.post("/v1/batch-preflight", async (c) => {
+  const body = await c.req.json().catch(() => null);
+  if (!body) return c.json({ error: "INVALID_JSON" }, 400);
+  return c.json(await runBatchPreflight(c.get("cfg"), body));
 });
 
 app.post("/v1/build-safe-swap", async (c) => {

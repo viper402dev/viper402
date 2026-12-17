@@ -9,12 +9,12 @@
     "source": "github",
     "subfolder": "mcp-server"
   },
-  "version": "0.1.2",
+  "version": "0.2.0",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "viper402-mcp",
-      "version": "0.1.2",
+      "version": "0.2.0",
       "transport": { "type": "stdio" },
       "environmentVariables": [
         { "name": "VIPER402_API_URL", "description": "Viper402 API base URL (default https://api.viper402.dev)", "isRequired": false },
