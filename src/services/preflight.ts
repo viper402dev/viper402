@@ -5,6 +5,7 @@ import { deadline, fetchJson, jupiterHeaders, rpc } from "./upstream.js";
 import { address as solAddress, getAddressEncoder, getProgramDerivedAddress } from "@solana/kit";
 
 export const SOL_MINT = "So11111111111111111111111111111111111111112";
+const USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 const TOKEN_2022_PROGRAM = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
 const BASE58_ADDR = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 
@@ -239,7 +240,14 @@ async function scanHolders(cfg: Config, mint: string, signal: AbortSignal): Prom
     out.flags.push("HOLDER_SCAN_UNAVAILABLE"); out.score += 10; return out;
   }
   const total = BigInt(supply.value.value.amount || "0");
-  if (total === 0n) { out.flags.push("ZERO_SUPPLY"); out.score += 30; return out; }
+  if (mint === SOL_MINT) {
+    // The native mint (wrapped SOL) reports supply = 0 on-chain by design: native lamports wrapped into
+    // wSOL accounts are not counted in the mint's supply field, so ZERO_SUPPLY is a false positive and
+    // there is no reliable total supply to compute holder concentration against. Native SOL has no
+    // issuer or holder-rug risk, so the holder-concentration check is skipped for it.
+    out.flags.push("NATIVE_SOL_MINT");
+    return out;
+  } else if (total === 0n) { out.flags.push("ZERO_SUPPLY"); out.score += 30; return out; }
   const accts = largest.value.value;
   // Resolve token-account owners, then the owners' programs, to drop AMM / curve vaults.
   let excluded = new Set<string>();
@@ -326,10 +334,17 @@ async function priorityFee(cfg: Config, mint: string, signal: AbortSignal): Prom
 async function scanExecution(cfg: Config, mint: string, amountSol: number, side: "buy" | "sell", signal: AbortSignal): Promise<QuoteScan> {
   const out: QuoteScan = { flags: [], score: 0, hard: [], impactPct: null, depthSol: null, routeLabels: [], priorityFee: 50_000 };
   const lamports = String(Math.round(amountSol * 1e9));
-  const [quote, fee] = await Promise.allSettled([
-    side === "buy"
+  // Native wSOL cannot be quoted SOL -> SOL (Jupiter rejects equal mints with HTTP 400
+  // CIRCULAR_ARBITRAGE_IS_DISABLED, which looked like NO_ROUTE). Price native SOL against USDC instead.
+  const quoteReq = mint === SOL_MINT
+    ? (side === "buy"
+        ? jupiterQuote(cfg, { inputMint: USDC_MINT, outputMint: SOL_MINT, amount: lamports /* ~amountSol USDC (6 decimals), probe size only */ }, signal)
+        : jupiterQuote(cfg, { inputMint: SOL_MINT, outputMint: USDC_MINT, amount: lamports }, signal))
+    : side === "buy"
       ? jupiterQuote(cfg, { inputMint: SOL_MINT, outputMint: mint, amount: lamports }, signal)
-      : jupiterQuote(cfg, { inputMint: mint, outputMint: SOL_MINT, amount: lamports, swapMode: "ExactOut" }, signal),
+      : jupiterQuote(cfg, { inputMint: mint, outputMint: SOL_MINT, amount: lamports, swapMode: "ExactOut" }, signal);
+  const [quote, fee] = await Promise.allSettled([
+    quoteReq,
     priorityFee(cfg, mint, signal),
   ]);
   if (fee.status === "fulfilled") out.priorityFee = fee.value;
