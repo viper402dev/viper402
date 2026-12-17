@@ -2,7 +2,7 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "dev.viper402/viper402-mcp",
   "title": "Viper402",
-  "description": "Solana x402 pre-trade token safety, holder-risk, pre-sign tx firewall and safe-swap building for AI agents.",
+  "description": "Solana x402 MCP: preflight_token, batch_preflight_tokens, holder_risk, simulate_tx, build_safe_swap",
   "websiteUrl": "https://viper402.dev",
   "repository": {
     "url": "https://github.com/viper402dev/viper402",
