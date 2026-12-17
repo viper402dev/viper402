@@ -100,7 +100,7 @@ let goplusToken: { value: string; exp: number; key: string } | null = null;
 async function goplusAuthHeader(cfg: Config): Promise<Record<string, string>> {
   const creds = cfg.goplus;
   if (!creds) return {};
-  if (goplusToken && goplusToken.key === creds.appKey && goplusToken.exp > Date.now() + 60_000) return { authorization: "Bearer " + goplusToken.value };
+  if (goplusToken && goplusToken.key === creds.appKey && goplusToken.exp > Date.now() + 60_000) return { authorization: goplusToken.value };
   try {
     const time = Math.floor(Date.now() / 1000);
     const digest = await crypto.subtle.digest("SHA-1", new TextEncoder().encode(creds.appKey + time + creds.appSecret));
@@ -110,7 +110,7 @@ async function goplusAuthHeader(cfg: Config): Promise<Record<string, string>> {
     const tok = r.result?.access_token;
     if (r.code !== 1 || !tok) return {};
     goplusToken = { value: tok, exp: Date.now() + Math.max(300, Math.min(r.result?.expires_in ?? 3600, 86400)) * 1000, key: creds.appKey };
-    return { authorization: "Bearer " + tok };
+    return { authorization: tok };
   } catch {
     return {}; // fall back to anonymous access
   }

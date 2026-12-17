@@ -357,7 +357,7 @@ test("base preflight: throttled GoPlus / liquidity fall back to last-good cache 
   } finally { g.caches = prev; }
 });
 
-test("base preflight: optional GOPLUS_APP_KEY / GOPLUS_APP_SECRET => signed token exchange + Bearer header", async () => {
+test("base preflight: optional GOPLUS_APP_KEY / GOPLUS_APP_SECRET => signed token exchange + bare access-token header", async () => {
   const real = globalThis.fetch;
   const calls: { url: string; headers: Record<string, string>; body?: string }[] = [];
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -377,7 +377,7 @@ test("base preflight: optional GOPLUS_APP_KEY / GOPLUS_APP_SECRET => signed toke
     assert.equal(body.app_key, "KEY123");
     assert.equal(body.sign, createHash("sha1").update("KEY123" + body.time + "SECRET456").digest("hex"));
     const ts = calls.find((c) => c.url.includes("token_security"))!;
-    assert.equal(ts.headers.authorization, "Bearer tok-abc");
+    assert.equal(ts.headers.authorization, "tok-abc");
   } finally { globalThis.fetch = real; }
 });
 
