@@ -4,6 +4,8 @@
 
 # Viper402
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-viper402dev-viper402-bf8f42bd/badge.svg)](https://www.tensorblock.co/mcp/servers/github-viper402dev-viper402-bf8f42bd)
+
 <p align="center"><a href="https://viper402.dev">viper402.dev</a> · <a href="https://api.viper402.dev/health">API health</a></p>
 
 Pay-per-call (x402 V2, Solana USDC) pre-trade safety, pre-sign transaction firewall & swap-routing API for autonomous Solana trading agents, running on **Cloudflare Workers**, plus an installable MCP server.

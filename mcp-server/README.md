@@ -1,5 +1,7 @@
 # viper402-mcp
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-viper402dev-viper402-bf8f42bd/badge.svg)](https://www.tensorblock.co/mcp/servers/github-viper402dev-viper402-bf8f42bd)
+
 MCP server for the [Viper402](https://viper402.dev) x402 Solana pre-trade safety, holder-risk, pre-sign transaction firewall & safe-swap API. It exposes five tools to AI agents over stdio: `preflight_token`, `batch_preflight_tokens`, `holder_risk`, `simulate_tx` and `build_safe_swap`.
 
 - Website: https://viper402.dev
