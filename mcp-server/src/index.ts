@@ -65,7 +65,7 @@ async function main() {
   const paid = payer !== null;
   log("API=" + API + " mode=" + (paid ? "x402-paid payer=" + payer : "free-tier"));
 
-  const server = new McpServer({ name: "viper402", version: "1.0.0" });
+  const server = new McpServer({ name: "viper402", version: "0.1.1" });
 
   server.registerTool("preflight_token", {
     title: "Solana token preflight safety check",

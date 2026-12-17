@@ -1,6 +1,7 @@
 {
   "name": "viper402-mcp",
-  "version": "0.1.0",
+  "version": "0.1.1",
+  "mcpName": "dev.viper402/viper402-mcp",
   "type": "module",
   "description": "MCP server for the Viper402 x402 Solana pre-trade safety & safe-swap API",
   "bin": {

@@ -6,11 +6,60 @@ import { ExactSvmScheme } from "@x402/svm/exact/server";
 import { bazaarResourceServerExtension, declareDiscoveryExtension } from "@x402/extensions/bazaar";
 import { ZodError } from "zod";
 import { loadConfig, VERSION, type Config, type Env } from "./config.js";
-import { discoveryDocument, preflightExample, preflightInputSchema, preflightOutputSchema, swapExample, swapInputSchema, swapOutputSchema } from "./catalog.js";
+import { discoveryDocument, openApiDocument, preflightExample, preflightInputSchema, preflightOutputSchema, swapExample, swapInputSchema, swapOutputSchema } from "./catalog.js";
 import { claimNonce, clientIp, freeTierKey, freeTierStub } from "./services/limiter.js";
 import { runPreflight } from "./services/preflight.js";
 import { buildSafeSwap, SwapBlockedError } from "./services/swapBuilder.js";
 import { UpstreamError } from "./services/upstream.js";
+
+/** True if the header is base64 (standard or URL-safe) decoding to a JSON object. */
+function isWellFormedPaymentHeader(value: string): boolean {
+  const v = value.trim();
+  if (!v || v.length > 16384 || !/^[A-Za-z0-9+/_-]+={0,2}$/.test(v)) return false;
+  try {
+    const b64 = v.replace(/-/g, "+").replace(/_/g, "/");
+    const bin = atob(b64 + "=".repeat((4 - (b64.length % 4)) % 4));
+    const bytes = Uint8Array.from(bin, (ch) => ch.charCodeAt(0));
+    const parsed = JSON.parse(new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(bytes));
+    return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Runs the x402 paywall. The @x402 middleware initializes the facilitator once per isolate and caches that
+ * promise; on Workers a later request awaiting it can fail with a cross-request promise error and surface as
+ * HTTP 500 "Internal Server Error" before the route handler runs. In that case (handler not yet entered),
+ * rebuild the paywall for this request and retry once.
+ */
+async function runPaywall(paywall: MiddlewareHandler, c: Parameters<MiddlewareHandler>[0], next: Parameters<MiddlewareHandler>[1]): Promise<Response | void> {
+  let handlerEntered = false;
+  const guardedNext = (async () => {
+    handlerEntered = true;
+    await next();
+  }) as typeof next;
+  const isInitFailure = async (res: Response | void) => {
+    if (handlerEntered || !res || res.status !== 500) return false;
+    const body = await res.clone().text().catch(() => "");
+    return body.includes("Internal Server Error");
+  };
+  let res: Response | void;
+  try {
+    res = (await paywall(c as never, guardedNext)) as Response | void;
+  } catch (e) {
+    if (handlerEntered) throw e;
+    res = undefined;
+    console.warn("[paywall] threw before handler:", (e as Error).message);
+  }
+  if (res === undefined ? !handlerEntered : await isInitFailure(res)) {
+    const cfg = (c as unknown as { get(k: "cfg"): Config }).get("cfg");
+    paywalls.clear();
+    const fresh = getPaywall(cfg);
+    if (fresh) return (await fresh(c as never, next)) as Response | void;
+  }
+  return res;
+}
 
 export { RateLimiterDO } from "./durable/rateLimiter.js";
 
@@ -61,6 +110,7 @@ app.get("/health", (c) => {
 });
 app.get("/", (c) => c.json(discoveryDocument(c.get("cfg"))));
 app.get("/.well-known/x402", (c) => c.json(discoveryDocument(c.get("cfg"))));
+app.get("/openapi.json", (c) => c.json(openApiDocument(c.get("cfg"))));
 
 // ---------- x402 V2 paywall, memoized per config key ----------
 const paywalls = new Map<string, MiddlewareHandler>();
@@ -114,10 +164,14 @@ app.use("/v1/*", async (c, next) => {
   const paywall = getPaywall(cfg);
   const payment = c.req.header("payment-signature");
   if (payment) {
+    // Reject malformed PAYMENT-SIGNATURE headers up front so they never reach the x402 middleware.
+    if (!isWellFormedPaymentHeader(payment)) {
+      return c.json({ error: "INVALID_PAYMENT_HEADER", message: "PAYMENT-SIGNATURE must be base64-encoded JSON of an x402 payment payload." }, 400);
+    }
     if (!(await claimNonce(c.env, "payment", payment))) {
       return c.json({ error: "PAYMENT_REPLAYED", message: "This payment payload was already submitted." }, 409);
     }
-    return paywall ? paywall(c, next) : next();
+    return paywall ? runPaywall(paywall, c, next) : next();
   }
   const limit = cfg.freeTierDailyLimit;
   let allowed = false;
@@ -135,7 +189,7 @@ app.use("/v1/*", async (c, next) => {
     c.header("X-Viper402-Tier", "free");
     return next();
   }
-  if (paywall) return paywall(c, next);
+  if (paywall) return runPaywall(paywall, c, next);
   return c.json({ error: "FREE_TIER_EXHAUSTED", message: "Daily free tier used up; resets at 00:00 UTC." }, 429);
 });
 

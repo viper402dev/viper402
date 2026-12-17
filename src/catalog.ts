@@ -135,3 +135,86 @@ export function discoveryDocument(config: Config) {
     mcp: { package: "viper402-mcp", command: "npx -y viper402-mcp", env: ["VIPER402_API_URL", "SOLANA_PRIVATE_KEY (optional)"] },
   };
 }
+
+// ---------- OpenAPI 3.1 discovery document (x402scan-compatible) ----------
+const usd = (price: string) => price.replace(/^\$/, "");
+
+export function openApiDocument(config: Config) {
+  const base = config.publicBaseUrl;
+  const free = (operationId: string, summary: string) => ({
+    get: {
+      operationId,
+      summary,
+      security: [],
+      responses: { "200": { description: "OK", content: { "application/json": { schema: { type: "object" } } } } },
+    },
+  });
+  const paid = (
+    operationId: string,
+    summary: string,
+    description: string,
+    price: string,
+    inputSchema: unknown,
+    outputSchema: unknown,
+    example: unknown,
+    extraResponses: Record<string, unknown> = {},
+  ) => ({
+    post: {
+      operationId,
+      summary,
+      description,
+      tags: ["x402"],
+      "x-payment-info": {
+        price: { mode: "fixed", currency: "USD", amount: usd(price) },
+        protocols: [{ x402: {} }],
+      },
+      requestBody: { required: true, content: { "application/json": { schema: inputSchema } } },
+      responses: {
+        "200": { description: "Successful response", content: { "application/json": { schema: outputSchema, example } } },
+        "400": { description: "Invalid request body" },
+        "402": { description: "Payment Required (x402 V2; challenge in the PAYMENT-REQUIRED header)" },
+        ...extraResponses,
+      },
+    },
+  });
+  return {
+    openapi: "3.1.0",
+    info: {
+      title: config.serviceName,
+      version: VERSION,
+      description:
+        "Headless pre-trade safety & swap-routing intelligence for autonomous Solana trading agents. Pay per call in USDC on Solana via x402 V2. No accounts, no API keys.",
+      "x-guidance":
+        "POST /v1/preflight with a JSON body {\"mint\":\"<SPL or Token-2022 mint>\"} to get a SAFE/CAUTION/BLOCK verdict, risk score, flags, and recommended slippage and priority fee ($0.01 USDC). " +
+        "POST /v1/build-safe-swap with {\"userPublicKey\",\"inputMint\",\"outputMint\",\"amountLamports\"} to get a preflight-gated, simulated unsigned Jupiter swap transaction ($0.015 USDC). " +
+        "Each IP gets a daily free tier; once it is used, unpaid calls receive HTTP 402 with a base64 x402 V2 challenge in the PAYMENT-REQUIRED header. Retry with the signed payment in the PAYMENT-SIGNATURE header. " +
+        "Machine-readable catalog: GET /.well-known/x402. MCP server: npx -y viper402-mcp.",
+    },
+    servers: [{ url: base }],
+    paths: {
+      "/health": free("health", "Health check"),
+      "/": free("discovery_root", "x402 discovery catalog"),
+      "/.well-known/x402": free("discovery_well_known", "x402 discovery catalog"),
+      "/openapi.json": free("openapi", "This OpenAPI document"),
+      "/v1/preflight": paid(
+        "preflight",
+        "Solana token pre-trade safety + execution preflight",
+        "Pre-execution Solana token safety + execution check: mint/freeze authority, Token-2022 extensions, holder concentration, creation-slot bundles, Jupiter price impact, recommended slippage & priority fee.",
+        config.priceUsd.preflight,
+        preflightInputSchema,
+        preflightOutputSchema,
+        preflightExample,
+      ),
+      "/v1/build-safe-swap": paid(
+        "build_safe_swap",
+        "Preflight-gated, simulated Jupiter swap transaction",
+        "Runs the preflight gate (rejects BLOCK tokens with 422), builds a Jupiter swap with computed slippage and priority fee, and simulates it via Helius before returning the unsigned transaction.",
+        config.priceUsd.buildSafeSwap,
+        swapInputSchema,
+        swapOutputSchema,
+        swapExample,
+        { "422": { description: "Token rejected by the preflight gate (verdict BLOCK)" } },
+      ),
+    },
+  };
+}
