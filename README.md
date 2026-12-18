@@ -128,6 +128,10 @@ const b = await viper.basePreflight({ address: "0x940181a94A35A4569E4529A3CDfB74
 
 [`viper402-sdk`](https://www.npmjs.com/package/viper402-sdk) has zero runtime dependencies and exposes `preflight`, `batchPreflight`, `holderRisk`, `simulateTx`, `buildSafeSwap`, `basePreflight` and `health`, plus `createViper402Tools` (`viper402-sdk/tools`, for Solana Agent Kit / Vercel AI SDK / LangChain) and `createViper402ElizaPlugin` (`viper402-sdk/eliza`). See sdk/README.md.
 
+## Integrations
+
+- [Coinbase AgentKit on Base](examples/coinbase-agentkit): a runnable example that registers Viper402's Base preflight (`POST /v1/base/preflight`) as a Coinbase AgentKit action, so an agent checks each Base token before buying and refuses any token with a `BLOCK` verdict. It runs against the live API on the free tier and needs no wallet private key.
+
 ## Coinbase CDP Facilitator (optional)
 
 PayAI stays the default. Nothing changes until CDP credentials are set. With them, the Worker settles through
