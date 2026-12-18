@@ -70,7 +70,8 @@ function mockUpstreams(u: Upstream) {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     if (url.startsWith("https://mainnet.base.org") || url.startsWith("https://base-rpc.publicnode.com")) {
       rpcCalls.push(url);
-      const responder = url.startsWith("https://base-rpc.publicnode.com") ? u.fallbackRpc : u.baseRpc;
+      // Free-tier requests start at base-rpc.publicnode.com, so PublicNode answers with fallbackRpc when given, else baseRpc.
+      const responder = url.startsWith("https://base-rpc.publicnode.com") ? (u.fallbackRpc ?? u.baseRpc) : u.baseRpc;
       if (!responder) return new Response("rpc unavailable", { status: 503 });
       const out = responder(JSON.parse(String(init?.body ?? "[]")));
       return out instanceof Response ? out : Response.json(out);
@@ -95,6 +96,8 @@ function mockUpstreams(u: Upstream) {
       if (u.ds429) return new Response("error code: 1015", { status: 429 });
       return Response.json({ schemaVersion: "1.0.0", pairs: u.ds === undefined ? dsPairs() : u.ds });
     }
+    if (url.startsWith("https://facilitator.payai.network/verify")) return Response.json({ isValid: true, payer: "0x1111111111111111111111111111111111111111" });
+    if (url.startsWith("https://facilitator.payai.network/settle")) return Response.json({ success: true, transaction: "0x" + "ab".repeat(32), network: "eip155:8453", payer: "0x1111111111111111111111111111111111111111" });
     if (url.startsWith("https://facilitator.payai.network/")) return real(input as never);
     if (url.startsWith("https://api.geckoterminal.com/")) {
       if (u.fail?.includes("gt") || u.gt === undefined) return new Response("rate limited", { status: 429 });
@@ -104,15 +107,39 @@ function mockUpstreams(u: Upstream) {
   }) as typeof fetch;
   return { seen, rpcCalls, restore: () => { globalThis.fetch = real; } };
 }
-async function run(u: Upstream, body: unknown = { address: TOKEN }, env: Record<string, unknown> = {}) {
+/**
+ * Bridge-fallback cases exercise the configured (paid) Base RPC as primary, so they run on the paid x402 path:
+ * free-tier requests are routed to the free public RPCs (base-rpc.publicnode.com first) and never use BASE_RPC_URL.
+ */
+async function runPaid(u: Upstream, body: unknown, env: Record<string, unknown> = {}) {
+  return run(u, body, env, true);
+}
+
+async function paidHeader(): Promise<string> {
+  const r = await app.fetch(new Request("https://api.viper402.dev/v1/base/preflight", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }), mkEnv(), ctx);
+  const pr = JSON.parse(atob(r.headers.get("PAYMENT-REQUIRED")!)) as { accepts: { network: string; amount: string; payTo: string }[] };
+  const accepted = pr.accepts.find((a) => a.network === "eip155:8453")!;
+  const nonce = "0x" + Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, "0")).join("");
+  return btoa(JSON.stringify({
+    x402Version: 2,
+    accepted,
+    payload: {
+      signature: "0x" + "11".repeat(65),
+      authorization: { from: "0x1111111111111111111111111111111111111111", to: accepted.payTo, value: accepted.amount, validAfter: "0", validBefore: String(Math.floor(Date.now() / 1000) + 60), nonce },
+    },
+  }));
+}
+
+async function run(u: Upstream, body: unknown = { address: TOKEN }, env: Record<string, unknown> = {}, paid = false) {
   const m = mockUpstreams(u);
   const logs: string[] = [];
   const ow = console.warn, oe = console.error;
   console.warn = (...a: unknown[]) => { logs.push(a.map(String).join(" ")); };
   console.error = (...a: unknown[]) => { logs.push(a.map(String).join(" ")); };
   try {
-    const r = Object.keys(env).length
-      ? await app.fetch(new Request("https://api.viper402.dev/v1/base/preflight", { method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": "203.0.113.9", "X-Viper402-Free-Tier": "1" }, body: JSON.stringify(body) }), mkEnv(env), ctx)
+    const payHeaders: Record<string, string> = paid ? { "PAYMENT-SIGNATURE": await paidHeader() } : { "X-Viper402-Free-Tier": "1" };
+    const r = Object.keys(env).length || paid
+      ? await app.fetch(new Request("https://api.viper402.dev/v1/base/preflight", { method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": "203.0.113.9", ...payHeaders }, body: JSON.stringify(body) }), mkEnv(env), ctx)
       : await post(body);
     return { status: r.status, json: (await r.json()) as Record<string, any>, seen: m.seen, rpcCalls: m.rpcCalls, logs, headers: r.headers };
   } finally { console.warn = ow; console.error = oe; m.restore(); }
@@ -544,7 +571,7 @@ const bridgeLogs = (logs: string[]) => logs.filter((l) => l.includes("base bridg
 
 test("bridge fallback: primary success => no fallback call, bridgeCheck ok on mainnet.base.org", async () => {
   const a = VIRTUAL;
-  const r = await run({ gp: virtualGp(), ds: dsPairs([5_000_000], a), baseRpc: virtualRpc, fallbackRpc: () => { throw new Error("fallback must not be called"); } }, { address: a });
+  const r = await runPaid({ gp: virtualGp(), ds: dsPairs([5_000_000], a), baseRpc: virtualRpc, fallbackRpc: () => { throw new Error("fallback must not be called"); } }, { address: a });
   assert.equal(r.json.verdict, "CAUTION");
   assert.equal(r.json.riskScore, 37);
   assert.deepEqual(r.rpcCalls, ["https://mainnet.base.org"]);
@@ -561,7 +588,7 @@ const primaryFailures: [string, () => unknown, Record<string, unknown>][] = [
 for (const [i, [name, fail, expected]] of primaryFailures.entries()) {
   test("bridge fallback: primary " + name + " => PublicNode fallback gives VIRTUAL CAUTION 37 and records the failure", async () => {
     const a = fbAddr(0xa0 + i);
-    const r = await run({ gp: virtualGp(), ds: dsPairs([5_000_000], a), baseRpc: fail, fallbackRpc: virtualRpc }, { address: a });
+    const r = await runPaid({ gp: virtualGp(), ds: dsPairs([5_000_000], a), baseRpc: fail, fallbackRpc: virtualRpc }, { address: a });
     assert.equal(r.status, 200);
     assert.equal(r.json.verdict, "CAUTION");
     assert.equal(r.json.riskScore, 37);
@@ -582,7 +609,7 @@ for (const [i, [name, fail, expected]] of primaryFailures.entries()) {
 
 test("bridge fallback: primary network error => PublicNode fallback succeeds", async () => {
   const a = fbAddr(0xb1);
-  const r = await run({ gp: virtualGp(), ds: dsPairs([5_000_000], a), baseRpc: () => { throw new TypeError("fetch failed"); }, fallbackRpc: virtualRpc }, { address: a });
+  const r = await runPaid({ gp: virtualGp(), ds: dsPairs([5_000_000], a), baseRpc: () => { throw new TypeError("fetch failed"); }, fallbackRpc: virtualRpc }, { address: a });
   assert.equal(r.json.verdict, "CAUTION");
   assert.equal(r.json.riskScore, 37);
   assert.deepEqual(r.json.bridgeCheck.failures, [{ endpoint: "mainnet.base.org", reason: "network_error", errorType: "TypeError" }]);
@@ -591,7 +618,7 @@ test("bridge fallback: primary network error => PublicNode fallback succeeds", a
 
 test("bridge fallback: primary timeout => PublicNode fallback succeeds", async () => {
   const a = fbAddr(0xb2);
-  const r = await run({ gp: virtualGp(), ds: dsPairs([5_000_000], a), baseRpc: () => { throw new DOMException("timed out", "TimeoutError"); }, fallbackRpc: virtualRpc }, { address: a });
+  const r = await runPaid({ gp: virtualGp(), ds: dsPairs([5_000_000], a), baseRpc: () => { throw new DOMException("timed out", "TimeoutError"); }, fallbackRpc: virtualRpc }, { address: a });
   assert.equal(r.json.verdict, "CAUTION");
   assert.equal(r.json.riskScore, 37);
   assert.deepEqual(r.json.bridgeCheck.failures, [{ endpoint: "mainnet.base.org", reason: "timeout", errorType: "TimeoutError" }]);
@@ -599,7 +626,7 @@ test("bridge fallback: primary timeout => PublicNode fallback succeeds", async (
 
 test("bridge fallback: both endpoints fail => fail-closed BLOCK 100 and bridgeCheck explains why", async () => {
   const a = fbAddr(0xc1);
-  const r = await run({
+  const r = await runPaid({
     gp: virtualGp(), ds: dsPairs([5_000_000], a),
     baseRpc: () => new Response("forbidden", { status: 403 }),
     fallbackRpc: () => new Response("rate limited", { status: 429 }),
@@ -624,7 +651,7 @@ test("bridge fallback: both endpoints fail => fail-closed BLOCK 100 and bridgeCh
 
 test("bridge fallback: primary already PublicNode => called once, failure stays fail-closed", async () => {
   const a = fbAddr(0xc2);
-  const r = await run({ gp: virtualGp(), ds: dsPairs([5_000_000], a), fallbackRpc: () => new Response("forbidden", { status: 403 }) },
+  const r = await runPaid({ gp: virtualGp(), ds: dsPairs([5_000_000], a), fallbackRpc: () => new Response("forbidden", { status: 403 }) },
     { address: a }, { BASE_RPC_URL: "https://base-rpc.publicnode.com/" });
   assert.equal(r.json.verdict, "BLOCK");
   assert.deepEqual(r.rpcCalls, ["https://base-rpc.publicnode.com"]);
@@ -633,7 +660,7 @@ test("bridge fallback: primary already PublicNode => called once, failure stays 
 
 test("bridge fallback: configured primary with credentials in URL => only host is reported or logged", async () => {
   const a = fbAddr(0xc3);
-  const r = await run({ gp: virtualGp(), ds: dsPairs([5_000_000], a), fallbackRpc: virtualRpc }, { address: a },
+  const r = await runPaid({ gp: virtualGp(), ds: dsPairs([5_000_000], a), fallbackRpc: virtualRpc }, { address: a },
     { BASE_RPC_URL: "https://user:secretpw@rpc.example.test/v2/SECRETKEY?apikey=SECRETKEY2" });
   assert.equal(r.json.verdict, "CAUTION");
   assert.equal(r.json.bridgeCheck.endpoint, "base-rpc.publicnode.com");
@@ -644,7 +671,7 @@ test("bridge fallback: configured primary with credentials in URL => only host i
 
 test("bridge fallback: non-bridge token answered by fallback still stays BLOCK (no loosened scoring)", async () => {
   const a = fbAddr(0xd1);
-  const r = await run({
+  const r = await runPaid({
     gp: gpClean({ owner_change_balance: "1", owner_address: "0x9999999999999999999999999999999999999999" }),
     ds: dsPairs([500_000], a),
     baseRpc: () => new Response("forbidden", { status: 403 }),

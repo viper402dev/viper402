@@ -109,6 +109,29 @@ export interface Config {
   priceUsd: { preflight: string; buildSafeSwap: string; batchPreflight: string; holderRisk: string; simulateTx: string; basePreflight: string; baseBatchPreflight: string; baseHolderRisk: string; baseSimulateTx: string; baseBuildSafeSwap: string };
 }
 
+export const PUBLIC_SOLANA_RPC = {
+  mainnet: "https://solana-rpc.publicnode.com",
+  devnet: "https://api.devnet.solana.com",
+} as const;
+/** Free public Base RPC used for free-tier calls (baseRpc.ts then falls back to mainnet.base.org, also free). */
+export const PUBLIC_BASE_RPC = "https://base-rpc.publicnode.com";
+
+/**
+ * Config for unpaid free-tier calls (/v1/* with X-Viper402-Free-Tier / ?free=1, and /mcp tools/call).
+ * Returns a shallow copy with the Solana and Base RPC URLs replaced by free public endpoints, so free-tier
+ * traffic never touches the paid SOLANA_RPC_URL / BASE_RPC_URL (Alchemy) and never uses Helius-only DAS APIs.
+ * Paid, verified x402 requests keep the original cfg. The input cfg is never mutated (it may be memoized).
+ */
+export function withPublicRpcs(cfg: Config): Config {
+  return {
+    ...cfg,
+    rpcUrl: cfg.network === CAIP2.devnet ? PUBLIC_SOLANA_RPC.devnet : PUBLIC_SOLANA_RPC.mainnet,
+    baseRpcUrl: PUBLIC_BASE_RPC,
+    rpcProvider: "public",
+    hasHeliusDas: false,
+  };
+}
+
 const memo = new WeakMap<object, Config>();
 
 /** Build (and memoize per env object) the typed config. */

@@ -18,7 +18,7 @@
  */
 import type { Context } from "hono";
 import { ZodError } from "zod";
-import { VERSION, type Config, type Env } from "./config.js";
+import { VERSION, withPublicRpcs, type Config, type Env } from "./config.js";
 import { clientIp, freeTierKey, freeTierStub } from "./services/limiter.js";
 import { runPreflight } from "./services/preflight.js";
 import { runBatchPreflight } from "./services/batchPreflight.js";
@@ -219,7 +219,8 @@ async function dispatch(c: McpContext, id: Id, method: string, params: Record<st
       }
       let result: ToolResult;
       try {
-        result = textResult(await runnerFor(cfg, path)(args));
+        // Hosted MCP tools/call is always served from the free tier: use free public RPCs, never paid Alchemy.
+        result = textResult(await runnerFor(withPublicRpcs(cfg), path)(args));
       } catch (e) {
         result = toolError(e);
       }

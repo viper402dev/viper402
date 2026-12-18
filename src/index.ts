@@ -6,7 +6,7 @@ import { ExactEvmScheme } from "@x402/evm/exact/server";
 import { bazaarResourceServerExtension, declareDiscoveryExtension } from "@x402/extensions/bazaar";
 import { ZodError } from "zod";
 import { buildFacilitatorClients } from "./facilitator.js";
-import { BASE_MAINNET, BASE_USDC, loadConfig, VERSION, type Config, type Env } from "./config.js";
+import { BASE_MAINNET, BASE_USDC, loadConfig, VERSION, withPublicRpcs, type Config, type Env } from "./config.js";
 import { baseBatchExample, baseBatchInputSchema, baseBatchOutputSchema, baseHolderRiskExample, baseHolderRiskInputSchema, baseHolderRiskOutputSchema, basePreflightExample, basePreflightInputSchema, basePreflightOutputSchema, baseSimulateTxExample, baseSimulateTxInputSchema, baseSimulateTxOutputSchema, baseSwapExample, baseSwapInputSchema, baseSwapOutputSchema, batchExample, batchInputSchema, batchOutputSchema, discoveryDocument, holderRiskExample, holderRiskInputSchema, holderRiskOutputSchema, openApiDocument, simulateTxExample, simulateTxInputSchema, simulateTxOutputSchema, preflightExample, preflightInputSchema, preflightOutputSchema, swapExample, swapInputSchema, swapOutputSchema } from "./catalog.js";
 import { claimNonce, clientIp, freeTierKey, freeTierStub } from "./services/limiter.js";
 import { runPreflight } from "./services/preflight.js";
@@ -327,12 +327,15 @@ app.use("/v1/*", async (c, next) => {
     if (!(await claimNonce(c.env, "payment", payment))) {
       return c.json({ error: "PAYMENT_REPLAYED", message: "This payment payload was already submitted." }, 409);
     }
-    return paywall ? runPaywall(paywall, c, next) : next();
+    if (paywall) return runPaywall(paywall, c, next); // verified payment: keep paid cfg (Alchemy RPCs)
+    c.set("cfg", withPublicRpcs(cfg)); // unpaid (no paywall configured): public RPCs only
+    return next();
   }
   // Unpaid requests go straight to the x402 paywall (HTTP 402) unless they opt in to the free tier.
   if (!wantsFreeTier(c)) {
     if (paywall) return runPaywall(paywall, c, next);
-    return next(); // paywall not configured (no SOLANA_PAY_TO): serve without payment
+    c.set("cfg", withPublicRpcs(cfg)); // unpaid (no paywall configured): public RPCs only
+    return next();
   }
   const limit = cfg.freeTierDailyLimit;
   let allowed = false;
@@ -348,6 +351,8 @@ app.use("/v1/*", async (c, next) => {
   c.header("X-RateLimit-Remaining", String(remaining));
   if (allowed) {
     c.header("X-Viper402-Tier", "free");
+    // Free-tier calls use free public RPCs only; paid Alchemy RPCs are reserved for verified x402 payments.
+    c.set("cfg", withPublicRpcs(cfg));
     return next();
   }
   if (paywall) return runPaywall(paywall, c, next);
