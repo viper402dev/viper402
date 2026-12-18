@@ -132,6 +132,10 @@ const b = await viper.basePreflight({ address: "0x940181a94A35A4569E4529A3CDfB74
 ## Integrations
 
 - [Coinbase AgentKit on Base](examples/coinbase-agentkit): a runnable example that registers Viper402's Base preflight (`POST /v1/base/preflight`) as a Coinbase AgentKit action, so an agent checks each Base token before buying and refuses any token with a `BLOCK` verdict. It runs against the live API on the free tier and needs no wallet private key.
+- [Solana Agent Kit](examples/solana-agent-kit): a runnable example that registers Viper402's Solana and Base preflight checks (`POST /v1/preflight`, `POST /v1/base/preflight`) as a Solana Agent Kit plugin, so an agent checks each token before buying and refuses any token with a `BLOCK` verdict. It runs against the live API on the free tier and needs no wallet private key or LLM API key.
+- [Vercel AI SDK](examples/vercel-ai-sdk): a runnable example that registers Viper402's Solana and Base preflight checks as Vercel AI SDK tools and runs them through `generateText()` with a scripted mock model, so an agent checks each token before buying and refuses any token with a `BLOCK` verdict. It runs against the live API on the free tier and needs no wallet or LLM API key.
+- [LangChain](examples/langchain): a runnable example that registers Viper402's Solana and Base preflight checks as LangChain `DynamicStructuredTool`s and runs them inside a `createAgent()` agent with a fake tool-calling model, so an agent checks each token before buying and refuses any token with a `BLOCK` verdict. It runs against the live API on the free tier and needs no wallet or LLM API key.
+- [ElizaOS](examples/elizaos): a runnable example that registers the Viper402 ElizaOS plugin (`viper402-sdk/eliza`) on an ElizaOS `AgentRuntime`, so an agent checks each token before buying and refuses any token with a `BLOCK` verdict. It runs against the live API on the free tier and needs no wallet, database, or LLM API key.
 
 ## Coinbase CDP Facilitator (optional)
 
