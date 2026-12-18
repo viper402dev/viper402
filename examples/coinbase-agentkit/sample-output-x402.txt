@@ -1,0 +1,31 @@
+@coinbase/agentkit version: 0.10.4
+x402ActionProvider created without config (this AgentKit version takes none; registeredServices arrived in 0.11)
+Built-in x402 actions: X402ActionProvider_discover_x402_services, X402ActionProvider_make_http_request, X402ActionProvider_retry_http_request_with_x402, X402ActionProvider_make_http_request_with_x402
+
+discover_x402_services({ keyword: "viper402" }) returned 0/10 Viper402 routes (Bazaar resources scanned: 53263)
+
+CDP x402 Bazaar listing (direct check): 10/10 Viper402 routes
+  listed   https://api.viper402.dev/v1/preflight
+  listed   https://api.viper402.dev/v1/batch-preflight
+  listed   https://api.viper402.dev/v1/holder-risk
+  listed   https://api.viper402.dev/v1/simulate-tx
+  listed   https://api.viper402.dev/v1/build-safe-swap
+  listed   https://api.viper402.dev/v1/base/preflight
+  listed   https://api.viper402.dev/v1/base/batch-preflight
+  listed   https://api.viper402.dev/v1/base/holder-risk
+  listed   https://api.viper402.dev/v1/base/simulate-tx
+  listed   https://api.viper402.dev/v1/base/build-safe-swap
+
+Unpaid make_http_request to each route (expect HTTP 402 with payment options):
+  error_402_payment_required  /v1/preflight  [solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp 0.010 USDC, eip155:8453 0.010 USDC]
+  error_402_payment_required  /v1/batch-preflight  [solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp 0.040 USDC, eip155:8453 0.040 USDC]
+  error_402_payment_required  /v1/holder-risk  [solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp 0.025 USDC, eip155:8453 0.025 USDC]
+  error_402_payment_required  /v1/simulate-tx  [solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp 0.020 USDC, eip155:8453 0.020 USDC]
+  error_402_payment_required  /v1/build-safe-swap  [solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp 0.015 USDC, eip155:8453 0.015 USDC]
+  error_402_payment_required  /v1/base/preflight  [solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp 0.010 USDC, eip155:8453 0.010 USDC]
+  error_402_payment_required  /v1/base/batch-preflight  [solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp 0.040 USDC, eip155:8453 0.040 USDC]
+  error_402_payment_required  /v1/base/holder-risk  [solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp 0.025 USDC, eip155:8453 0.025 USDC]
+  error_402_payment_required  /v1/base/simulate-tx  [solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp 0.020 USDC, eip155:8453 0.020 USDC]
+  error_402_payment_required  /v1/base/build-safe-swap  [solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp 0.015 USDC, eip155:8453 0.015 USDC]
+
+10/10 routes answered with the x402 payment challenge. No payment was made (read-only wallet).
