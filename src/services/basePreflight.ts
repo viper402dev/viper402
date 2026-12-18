@@ -31,6 +31,95 @@ export const BASE_CANONICAL: Record<string, { symbol: string; note: string }> = 
 };
 
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead"]);
+export const BASE_STANDARD_BRIDGE = "0x4200000000000000000000000000000000000010";
+export const BASE_LZ_ENDPOINT_V2 = "0x1a44076050125825900e736c501f859c50fe728c";
+const BRIDGE_RPC_TIMEOUT_MS = 2500;
+
+export interface BaseBridgeClassification {
+  standard: "optimism-mintable-erc20" | null;
+  bridgeAddress: string | null;
+  bridgeLabel: string | null;
+  remoteToken: string | null;
+  onChainOwner: string | null;
+  ownerRenouncedOrAbsent: boolean | null;
+  layerZeroEndpoint: string | null;
+  layerZeroLabel: string | null;
+  mintBurnRestrictedToStandardBridge: boolean;
+}
+
+function decodeAbiAddress(hex: unknown): string | null {
+  if (typeof hex !== "string" || !/^0x[0-9a-fA-F]{64}$/.test(hex)) return null;
+  return ("0x" + hex.slice(26)).toLowerCase();
+}
+
+function decodeAbiBool(hex: unknown): boolean {
+  if (typeof hex !== "string" || !/^0x[0-9a-fA-F]{64}$/.test(hex)) return false;
+  try { return BigInt(hex) === 1n; } catch { return false; }
+}
+
+/**
+ * On-chain Base RPC check for standard OptimismMintableERC20 bridge permissions.
+ * Batches 8 read-only eth_calls into one HTTP round trip; fails closed (returns null) on RPC failure.
+ */
+export async function inspectBaseBridge(addr: string, rpcUrl = "https://mainnet.base.org"): Promise<BaseBridgeClassification | null> {
+  const calls = [
+    { id: 1, data: "0xee9a31a2" }, // BRIDGE()
+    { id: 2, data: "0x628b6910" }, // l2Bridge()
+    { id: 3, data: "0xd6c0b2c4" }, // REMOTE_TOKEN()
+    { id: 4, data: "0xc01e1bd6" }, // l1Token()
+    { id: 5, data: "0x8da5cb5b" }, // owner()
+    { id: 6, data: "0x01ffc9a7ec4fc8e300000000000000000000000000000000000000000000000000000000" }, // supportsInterface(IOptimismMintableERC20)
+    { id: 7, data: "0x01ffc9a71d1d8b6300000000000000000000000000000000000000000000000000000000" }, // supportsInterface(ILegacyMintableERC20)
+    { id: 8, data: "0x5e280f11" }, // endpoint() (LayerZero V2 OFT)
+  ];
+  try {
+    const res = await fetch(rpcUrl, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...UA },
+      body: JSON.stringify(calls.map((c) => ({ jsonrpc: "2.0", id: c.id, method: "eth_call", params: [{ to: addr, data: c.data }, "latest"] }))),
+      signal: AbortSignal.timeout(BRIDGE_RPC_TIMEOUT_MS),
+    });
+    if (!res.ok) return null;
+    const batch = (await res.json()) as { id?: number; result?: unknown; error?: unknown }[];
+    if (!Array.isArray(batch)) return null;
+    const byId = new Map(batch.map((item) => [item.id, item] as const));
+
+    const bridgeAddress = decodeAbiAddress(byId.get(1)?.result) ?? decodeAbiAddress(byId.get(2)?.result);
+    const remoteToken = decodeAbiAddress(byId.get(3)?.result) ?? decodeAbiAddress(byId.get(4)?.result);
+    const supportsOpt = decodeAbiBool(byId.get(6)?.result) || decodeAbiBool(byId.get(7)?.result);
+    const layerZeroEndpoint = decodeAbiAddress(byId.get(8)?.result);
+
+    const ownerItem = byId.get(5);
+    const decodedOwner = decodeAbiAddress(ownerItem?.result);
+    let onChainOwner: string | null = null;
+    let ownerRenouncedOrAbsent: boolean | null = false;
+    if (decodedOwner !== null) {
+      onChainOwner = decodedOwner;
+      ownerRenouncedOrAbsent = BURN_ADDRS.has(decodedOwner);
+    } else if (ownerItem?.error) {
+      // Pure OptimismMintableERC20 does not inherit Ownable, so owner() reverts.
+      onChainOwner = null;
+      ownerRenouncedOrAbsent = true;
+    }
+
+    const isCanonicalBridge = bridgeAddress === BASE_STANDARD_BRIDGE;
+    const hasRemoteToken = Boolean(remoteToken && !BURN_ADDRS.has(remoteToken));
+    const standard = isCanonicalBridge && hasRemoteToken && supportsOpt ? "optimism-mintable-erc20" : null;
+    return {
+      standard,
+      bridgeAddress,
+      bridgeLabel: isCanonicalBridge ? "Base L2StandardBridge" : null,
+      remoteToken,
+      onChainOwner,
+      ownerRenouncedOrAbsent,
+      layerZeroEndpoint,
+      layerZeroLabel: layerZeroEndpoint === BASE_LZ_ENDPOINT_V2 ? "LayerZero V2 Endpoint" : null,
+      mintBurnRestrictedToStandardBridge: Boolean(standard === "optimism-mintable-erc20" && ownerRenouncedOrAbsent === true),
+    };
+  } catch {
+    return null;
+  }
+}
 
 type Verdict = "SAFE" | "CAUTION" | "BLOCK";
 type SourceStatus = "ok" | "stale" | "not_found" | "error" | "timeout" | "rate_limited";
@@ -262,6 +351,7 @@ export interface BasePreflightReport {
   notes: string[];
   taxes: { buyPct: number | null; sellPct: number | null; transferPct: number | null; source: string | null; goplus: { buyPct: number | null; sellPct: number | null }; honeypotIs: { buyPct: number | null; sellPct: number | null; transferPct: number | null } };
   contract: Record<string, boolean | string | null>;
+  bridge?: BaseBridgeClassification;
   liquidity: { totalUsd: number | null; topPairUsd: number | null; volume24hUsd: number | null; pairCount: number; primaryDex: string | null; topPair: { dex: string | null; pairAddress: string | null; quoteSymbol: string | null; url: string | null; createdAt: string | null; ageDays: number | null } | null; lpHolderCount: number | null; lpLockedOrBurnedPct: number | null; source: string | null };
   holders: { source: string | null; count: number | null; top10Pct: number | null; top10EoaPct: number | null; ownerPct: number | null; creatorPct: number | null; top: { address: string; pct: number; isContract: boolean; isLocked: boolean; tag: string | null }[] };
   execution: { simulationSuccess: boolean | null; honeypot: boolean | null; honeypotReason: string | null; buyGas: string | null; sellGas: string | null; router: string | null; amountUsd: number | null; estPriceImpactPct: number | null; recommendedSlippageBps: number | null };
@@ -277,6 +367,7 @@ export function scoreBaseToken(
   hp: HoneypotResponse | null | undefined, hpStatus: SourceStatus,
   pairs: DsPair[] | null | undefined, dsStatus: SourceStatus, liqSourceName = "dexscreener",
   fallbackHolders?: GpHolder[] | null,
+  bridge?: BaseBridgeClassification | null,
 ): Omit<BasePreflightReport, "execution" | "latencyMs" | "cached" | "sources"> & { _hp: HoneypotResponse | null; _gp: GoPlusToken | null } {
   const addr = address.toLowerCase();
   const canon = BASE_CANONICAL[addr];
@@ -362,9 +453,30 @@ export function scoreBaseToken(
   const hpHoney = h?.honeypotResult?.isHoneypot === true;
   if (flag(g?.is_honeypot) === true || hpHoney) add(block, "HONEYPOT", 100);
   if (c.cannotSellAll) add(block, "CANNOT_SELL_ALL", 90);
+  const gpOwnerRenouncedOrEmpty = !c.ownerAddress || BURN_ADDRS.has(c.ownerAddress.toLowerCase());
+  const standardBridgeDowngrade = Boolean(
+    bridge?.mintBurnRestrictedToStandardBridge &&
+    gpOwnerRenouncedOrEmpty &&
+    c.verified === true &&
+    c.proxy !== true &&
+    c.canTakeBackOwnership !== true,
+  );
   if (c.ownerChangeBalance) {
-    add(block, "OWNER_CAN_CHANGE_BALANCE", 90);
-    notes.push("GoPlus reports a privileged address can modify holder balances (also seen on bridged mint/burn tokens); fail-closed BLOCK unless you accept that trust assumption.");
+    if (standardBridgeDowngrade) {
+      add(caution, "STANDARD_BRIDGE_MINT_BURN", 10);
+      notes.push(
+        "GoPlus reports owner_change_balance, but on-chain checks confirm standard OptimismMintableERC20 mint/burn restricted to " +
+        (bridge!.bridgeLabel ?? "Base L2StandardBridge") + " (" + bridge!.bridgeAddress + ") with no active contract owner. Downgraded from BLOCK to CAUTION."
+      );
+      if (bridge?.layerZeroEndpoint === BASE_LZ_ENDPOINT_V2) {
+        notes.push(
+          "Contract also integrates LayerZero V2 OFT via " + bridge.layerZeroLabel + " (" + bridge.layerZeroEndpoint + "); OFT burns only from msg.sender and contract owner() is renounced."
+        );
+      }
+    } else {
+      add(block, "OWNER_CAN_CHANGE_BALANCE", 90);
+      notes.push("GoPlus reports a privileged address can modify holder balances (also seen on bridged mint/burn tokens); fail-closed BLOCK unless you accept that trust assumption.");
+    }
   }
   if (c.selfdestruct) add(block, "SELFDESTRUCT", 90);
   if (c.cannotBuy) add(block, "CANNOT_BUY", 80);
@@ -428,6 +540,7 @@ export function scoreBaseToken(
       honeypotIs: { buyPct: round(hpBuy), sellPct: round(hpSell), transferPct: round(hpXfer) },
     },
     contract: c,
+    ...(bridge ? { bridge } : {}),
     liquidity: {
       totalUsd: round(totalUsd), topPairUsd: round(topPairUsd),
       // Honeypot.is pair data carries no volume: report null rather than 0.
@@ -480,7 +593,11 @@ export async function runBasePreflight(cfg: Config, body: unknown): Promise<Base
     }
     // GoPlus down: still get holder concentration from Honeypot.is top holders.
     const hpHolders = !usable(gp.status) && usable(hp.status) ? await fetchHoneypotHolders(addr).catch(() => null) : null;
-    const s = scoreBaseToken(addr, gp.value, gpStatus, hp.value, hp.status, ds.value?.pairs, ds.status, ds.value?.source, hpHolders);
+    // When GoPlus flags owner_change_balance on a non-canonical token, verify on-chain whether mint/burn is restricted to Base's standard bridge.
+    const bridge = usable(gp.status) && flag(gp.value?.owner_change_balance) === true && !BASE_CANONICAL[addr]
+      ? await inspectBaseBridge(addr, cfg.baseRpcUrl).catch(() => null)
+      : null;
+    const s = scoreBaseToken(addr, gp.value, gpStatus, hp.value, hp.status, ds.value?.pairs, ds.status, ds.value?.source, hpHolders, bridge);
     const { _hp, _gp, ...rest } = s;
     void _gp;
     core = {
