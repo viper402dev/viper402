@@ -57,11 +57,56 @@ function decodeAbiBool(hex: unknown): boolean {
   try { return BigInt(hex) === 1n; } catch { return false; }
 }
 
-/**
- * On-chain Base RPC check for standard OptimismMintableERC20 bridge permissions.
- * Batches 8 read-only eth_calls into one HTTP round trip; fails closed (returns null) on RPC failure.
- */
-export async function inspectBaseBridge(addr: string, rpcUrl = "https://mainnet.base.org"): Promise<BaseBridgeClassification | null> {
+export const BASE_RPC_DEFAULT = "https://mainnet.base.org";
+export const BASE_RPC_FALLBACK = "https://base-rpc.publicnode.com";
+const BRIDGE_RPC_FALLBACK_TIMEOUT_MS = 2000;
+
+export type BaseBridgeCheckFailureReason = "http_error" | "timeout" | "network_error" | "invalid_json" | "non_array_response";
+
+export interface BaseBridgeCheckFailure {
+  /** Host only; paths, query strings and credentials are never included. */
+  endpoint: string;
+  reason: BaseBridgeCheckFailureReason;
+  httpStatus?: number;
+  errorType?: string;
+}
+
+/** Outcome of the on-chain bridge permission check (reported as `bridgeCheck`). */
+export interface BaseBridgeCheckStatus {
+  status: "ok" | "failed";
+  /** Host of the RPC endpoint that answered, or null when every endpoint failed. */
+  endpoint: string | null;
+  fallbackUsed: boolean;
+  failures: BaseBridgeCheckFailure[];
+}
+
+export interface BaseBridgeInspection {
+  classification: BaseBridgeClassification | null;
+  check: BaseBridgeCheckStatus;
+}
+
+function rpcHost(url: string): string {
+  try {
+    const u = new URL(url);
+    return u.host.toLowerCase() || "invalid-url";
+  } catch {
+    return "invalid-url";
+  }
+}
+
+function sameRpcEndpoint(a: string, b: string): boolean {
+  try {
+    const ua = new URL(a), ub = new URL(b);
+    return ua.origin.toLowerCase() === ub.origin.toLowerCase() && ua.pathname.replace(/\/+$/, "") === ub.pathname.replace(/\/+$/, "") && ua.search === ub.search;
+  } catch {
+    return a.replace(/\/+$/, "") === b.replace(/\/+$/, "");
+  }
+}
+
+type BatchResult = { ok: true; batch: { id?: number; result?: unknown; error?: unknown }[] } | { ok: false; failure: BaseBridgeCheckFailure };
+
+async function fetchBridgeBatch(addr: string, rpcUrl: string, timeoutMs: number): Promise<BatchResult> {
+  const endpoint = rpcHost(rpcUrl);
   const calls = [
     { id: 1, data: "0xee9a31a2" }, // BRIDGE()
     { id: 2, data: "0x628b6910" }, // l2Bridge()
@@ -72,53 +117,109 @@ export async function inspectBaseBridge(addr: string, rpcUrl = "https://mainnet.
     { id: 7, data: "0x01ffc9a71d1d8b6300000000000000000000000000000000000000000000000000000000" }, // supportsInterface(ILegacyMintableERC20)
     { id: 8, data: "0x5e280f11" }, // endpoint() (LayerZero V2 OFT)
   ];
+  let res: Response;
   try {
-    const res = await fetch(rpcUrl, {
+    res = await fetch(rpcUrl, {
       method: "POST",
       headers: { "content-type": "application/json", ...UA },
       body: JSON.stringify(calls.map((c) => ({ jsonrpc: "2.0", id: c.id, method: "eth_call", params: [{ to: addr, data: c.data }, "latest"] }))),
-      signal: AbortSignal.timeout(BRIDGE_RPC_TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     });
-    if (!res.ok) return null;
-    const batch = (await res.json()) as { id?: number; result?: unknown; error?: unknown }[];
-    if (!Array.isArray(batch)) return null;
-    const byId = new Map(batch.map((item) => [item.id, item] as const));
-
-    const bridgeAddress = decodeAbiAddress(byId.get(1)?.result) ?? decodeAbiAddress(byId.get(2)?.result);
-    const remoteToken = decodeAbiAddress(byId.get(3)?.result) ?? decodeAbiAddress(byId.get(4)?.result);
-    const supportsOpt = decodeAbiBool(byId.get(6)?.result) || decodeAbiBool(byId.get(7)?.result);
-    const layerZeroEndpoint = decodeAbiAddress(byId.get(8)?.result);
-
-    const ownerItem = byId.get(5);
-    const decodedOwner = decodeAbiAddress(ownerItem?.result);
-    let onChainOwner: string | null = null;
-    let ownerRenouncedOrAbsent: boolean | null = false;
-    if (decodedOwner !== null) {
-      onChainOwner = decodedOwner;
-      ownerRenouncedOrAbsent = BURN_ADDRS.has(decodedOwner);
-    } else if (ownerItem?.error) {
-      // Pure OptimismMintableERC20 does not inherit Ownable, so owner() reverts.
-      onChainOwner = null;
-      ownerRenouncedOrAbsent = true;
-    }
-
-    const isCanonicalBridge = bridgeAddress === BASE_STANDARD_BRIDGE;
-    const hasRemoteToken = Boolean(remoteToken && !BURN_ADDRS.has(remoteToken));
-    const standard = isCanonicalBridge && hasRemoteToken && supportsOpt ? "optimism-mintable-erc20" : null;
-    return {
-      standard,
-      bridgeAddress,
-      bridgeLabel: isCanonicalBridge ? "Base L2StandardBridge" : null,
-      remoteToken,
-      onChainOwner,
-      ownerRenouncedOrAbsent,
-      layerZeroEndpoint,
-      layerZeroLabel: layerZeroEndpoint === BASE_LZ_ENDPOINT_V2 ? "LayerZero V2 Endpoint" : null,
-      mintBurnRestrictedToStandardBridge: Boolean(standard === "optimism-mintable-erc20" && ownerRenouncedOrAbsent === true),
-    };
-  } catch {
-    return null;
+  } catch (e) {
+    const name = (e as { name?: string } | null)?.name ?? "Error";
+    const timeout = name === "TimeoutError" || name === "AbortError";
+    return { ok: false, failure: { endpoint, reason: timeout ? "timeout" : "network_error", errorType: name } };
   }
+  if (!res.ok) return { ok: false, failure: { endpoint, reason: "http_error", httpStatus: res.status } };
+  let json: unknown;
+  try {
+    json = await res.json();
+  } catch (e) {
+    const name = (e as { name?: string } | null)?.name ?? "Error";
+    if (name === "TimeoutError" || name === "AbortError") return { ok: false, failure: { endpoint, reason: "timeout", errorType: name } };
+    return { ok: false, failure: { endpoint, reason: "invalid_json", errorType: name } };
+  }
+  if (!Array.isArray(json)) return { ok: false, failure: { endpoint, reason: "non_array_response" } };
+  return { ok: true, batch: json as { id?: number; result?: unknown; error?: unknown }[] };
+}
+
+function classifyBridgeBatch(batch: { id?: number; result?: unknown; error?: unknown }[]): BaseBridgeClassification {
+  const byId = new Map(batch.map((item) => [item.id, item] as const));
+
+  const bridgeAddress = decodeAbiAddress(byId.get(1)?.result) ?? decodeAbiAddress(byId.get(2)?.result);
+  const remoteToken = decodeAbiAddress(byId.get(3)?.result) ?? decodeAbiAddress(byId.get(4)?.result);
+  const supportsOpt = decodeAbiBool(byId.get(6)?.result) || decodeAbiBool(byId.get(7)?.result);
+  const layerZeroEndpoint = decodeAbiAddress(byId.get(8)?.result);
+
+  const ownerItem = byId.get(5);
+  const decodedOwner = decodeAbiAddress(ownerItem?.result);
+  let onChainOwner: string | null = null;
+  let ownerRenouncedOrAbsent: boolean | null = false;
+  if (decodedOwner !== null) {
+    onChainOwner = decodedOwner;
+    ownerRenouncedOrAbsent = BURN_ADDRS.has(decodedOwner);
+  } else if (ownerItem?.error) {
+    // Pure OptimismMintableERC20 does not inherit Ownable, so owner() reverts.
+    onChainOwner = null;
+    ownerRenouncedOrAbsent = true;
+  }
+
+  const isCanonicalBridge = bridgeAddress === BASE_STANDARD_BRIDGE;
+  const hasRemoteToken = Boolean(remoteToken && !BURN_ADDRS.has(remoteToken));
+  const standard = isCanonicalBridge && hasRemoteToken && supportsOpt ? "optimism-mintable-erc20" : null;
+  return {
+    standard,
+    bridgeAddress,
+    bridgeLabel: isCanonicalBridge ? "Base L2StandardBridge" : null,
+    remoteToken,
+    onChainOwner,
+    ownerRenouncedOrAbsent,
+    layerZeroEndpoint,
+    layerZeroLabel: layerZeroEndpoint === BASE_LZ_ENDPOINT_V2 ? "LayerZero V2 Endpoint" : null,
+    mintBurnRestrictedToStandardBridge: Boolean(standard === "optimism-mintable-erc20" && ownerRenouncedOrAbsent === true),
+  };
+}
+
+function logBridgeFailure(addr: string, role: "primary" | "fallback", f: BaseBridgeCheckFailure): void {
+  console.warn("viper402 base bridge check: " + role + " RPC failed", JSON.stringify({
+    token: addr, endpoint: f.endpoint, reason: f.reason,
+    ...(f.httpStatus !== undefined ? { httpStatus: f.httpStatus } : {}),
+    ...(f.errorType ? { errorType: f.errorType } : {}),
+  }));
+}
+
+/**
+ * On-chain Base RPC check for standard OptimismMintableERC20 bridge permissions.
+ * Batches 8 read-only eth_calls into one HTTP round trip. Tries the configured primary RPC first; if that fails
+ * (non-OK status, network error, timeout, invalid JSON, or a non-array response) it retries once against
+ * https://base-rpc.publicnode.com, unless the primary already is that endpoint. Fails closed (classification null)
+ * when every endpoint fails; every failure is logged and reported in `check`.
+ */
+export async function inspectBaseBridgeDetailed(addr: string, rpcUrl = BASE_RPC_DEFAULT): Promise<BaseBridgeInspection> {
+  const failures: BaseBridgeCheckFailure[] = [];
+  const primary = await fetchBridgeBatch(addr, rpcUrl, BRIDGE_RPC_TIMEOUT_MS);
+  if (primary.ok) {
+    return { classification: classifyBridgeBatch(primary.batch), check: { status: "ok", endpoint: rpcHost(rpcUrl), fallbackUsed: false, failures } };
+  }
+  failures.push(primary.failure);
+  logBridgeFailure(addr, "primary", primary.failure);
+
+  if (!sameRpcEndpoint(rpcUrl, BASE_RPC_FALLBACK)) {
+    const fb = await fetchBridgeBatch(addr, BASE_RPC_FALLBACK, BRIDGE_RPC_FALLBACK_TIMEOUT_MS);
+    if (fb.ok) {
+      console.warn("viper402 base bridge check: fallback RPC used", JSON.stringify({ token: addr, endpoint: rpcHost(BASE_RPC_FALLBACK), primary: rpcHost(rpcUrl) }));
+      return { classification: classifyBridgeBatch(fb.batch), check: { status: "ok", endpoint: rpcHost(BASE_RPC_FALLBACK), fallbackUsed: true, failures } };
+    }
+    failures.push(fb.failure);
+    logBridgeFailure(addr, "fallback", fb.failure);
+  }
+  console.error("viper402 base bridge check: all RPC endpoints failed; failing closed", JSON.stringify({ token: addr, failures }));
+  return { classification: null, check: { status: "failed", endpoint: null, fallbackUsed: false, failures } };
+}
+
+/** Backwards-compatible wrapper: returns the classification, or null when every RPC endpoint failed. */
+export async function inspectBaseBridge(addr: string, rpcUrl = BASE_RPC_DEFAULT): Promise<BaseBridgeClassification | null> {
+  return (await inspectBaseBridgeDetailed(addr, rpcUrl)).classification;
 }
 
 type Verdict = "SAFE" | "CAUTION" | "BLOCK";
@@ -352,6 +453,8 @@ export interface BasePreflightReport {
   taxes: { buyPct: number | null; sellPct: number | null; transferPct: number | null; source: string | null; goplus: { buyPct: number | null; sellPct: number | null }; honeypotIs: { buyPct: number | null; sellPct: number | null; transferPct: number | null } };
   contract: Record<string, boolean | string | null>;
   bridge?: BaseBridgeClassification;
+  /** Present when the on-chain bridge check ran: which RPC endpoint answered, and any endpoint failures. */
+  bridgeCheck?: BaseBridgeCheckStatus;
   liquidity: { totalUsd: number | null; topPairUsd: number | null; volume24hUsd: number | null; pairCount: number; primaryDex: string | null; topPair: { dex: string | null; pairAddress: string | null; quoteSymbol: string | null; url: string | null; createdAt: string | null; ageDays: number | null } | null; lpHolderCount: number | null; lpLockedOrBurnedPct: number | null; source: string | null };
   holders: { source: string | null; count: number | null; top10Pct: number | null; top10EoaPct: number | null; ownerPct: number | null; creatorPct: number | null; top: { address: string; pct: number; isContract: boolean; isLocked: boolean; tag: string | null }[] };
   execution: { simulationSuccess: boolean | null; honeypot: boolean | null; honeypotReason: string | null; buyGas: string | null; sellGas: string | null; router: string | null; amountUsd: number | null; estPriceImpactPct: number | null; recommendedSlippageBps: number | null };
@@ -594,11 +697,20 @@ export async function runBasePreflight(cfg: Config, body: unknown): Promise<Base
     // GoPlus down: still get holder concentration from Honeypot.is top holders.
     const hpHolders = !usable(gp.status) && usable(hp.status) ? await fetchHoneypotHolders(addr).catch(() => null) : null;
     // When GoPlus flags owner_change_balance on a non-canonical token, verify on-chain whether mint/burn is restricted to Base's standard bridge.
-    const bridge = usable(gp.status) && flag(gp.value?.owner_change_balance) === true && !BASE_CANONICAL[addr]
-      ? await inspectBaseBridge(addr, cfg.baseRpcUrl).catch(() => null)
-      : null;
+    let bridgeInspection: BaseBridgeInspection | null = null;
+    if (usable(gp.status) && flag(gp.value?.owner_change_balance) === true && !BASE_CANONICAL[addr]) {
+      try {
+        bridgeInspection = await inspectBaseBridgeDetailed(addr, cfg.baseRpcUrl);
+      } catch (e) {
+        const errorType = (e as { name?: string } | null)?.name ?? "Error";
+        console.error("viper402 base bridge check: unexpected error; failing closed", JSON.stringify({ token: addr, errorType }));
+        bridgeInspection = { classification: null, check: { status: "failed", endpoint: null, fallbackUsed: false, failures: [{ endpoint: rpcHost(cfg.baseRpcUrl), reason: "network_error", errorType }] } };
+      }
+    }
+    const bridge = bridgeInspection?.classification ?? null;
     const s = scoreBaseToken(addr, gp.value, gpStatus, hp.value, hp.status, ds.value?.pairs, ds.status, ds.value?.source, hpHolders, bridge);
-    const { _hp, _gp, ...rest } = s;
+    const { _hp, _gp, ...scored } = s;
+    const rest = bridgeInspection ? { ...scored, bridgeCheck: bridgeInspection.check } : scored;
     void _gp;
     core = {
       ...rest,
