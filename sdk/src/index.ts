@@ -5,7 +5,7 @@
  */
 
 export const DEFAULT_BASE_URL = "https://api.viper402.dev";
-export const SDK_VERSION = "0.4.0";
+export const SDK_VERSION = "0.5.0";
 
 export type Side = "buy" | "sell";
 export type Verdict = "SAFE" | "CAUTION" | "BLOCK";

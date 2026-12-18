@@ -2,7 +2,7 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "dev.viper402/viper402-mcp",
   "title": "Viper402",
-  "description": "Solana + Base x402 pre-trade safety MCP: preflight, holder risk, tx firewall, Base ERC-20 checks",
+  "description": "Solana + Base x402 safety MCP, 10 tools: preflight, batch, holder risk, tx firewall, safe swap",
   "websiteUrl": "https://viper402.dev",
   "icons": [
     {
@@ -18,12 +18,12 @@
     "source": "github",
     "subfolder": "mcp-server"
   },
-  "version": "0.5.2",
+  "version": "0.6.0",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "viper402-mcp",
-      "version": "0.5.0",
+      "version": "0.6.0",
       "transport": {
         "type": "stdio"
       },

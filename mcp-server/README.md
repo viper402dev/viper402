@@ -1,6 +1,6 @@
 # viper402-mcp
 
-MCP server for the [Viper402](https://viper402.dev) x402 Solana + Base pre-trade safety, holder-risk, pre-sign transaction firewall & safe-swap API. It exposes six tools to AI agents over stdio, and the same six tools are available with zero install from the hosted remote Streamable HTTP endpoint at `https://api.viper402.dev/mcp`: `preflight_token`, `batch_preflight_tokens`, `holder_risk`, `simulate_tx`, `build_safe_swap` (Solana) and `base_preflight_token` (Base ERC-20).
+MCP server for the [Viper402](https://viper402.dev) x402 Solana + Base pre-trade safety, holder-risk, pre-sign transaction firewall & safe-swap API. It exposes ten tools to AI agents over stdio, and the same ten tools are available with zero install from the hosted remote Streamable HTTP endpoint at `https://api.viper402.dev/mcp`: `preflight_token`, `batch_preflight_tokens`, `holder_risk`, `simulate_tx`, `build_safe_swap` (Solana) and `base_preflight_token`, `base_batch_preflight_tokens`, `base_holder_risk`, `base_simulate_tx`, `base_build_safe_swap` (Base ERC-20).
 
 - Website: https://viper402.dev
 - Source: https://github.com/viper402dev/viper402
