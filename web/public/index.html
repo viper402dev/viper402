@@ -40,7 +40,7 @@
   <link rel="preload" href="/assets/fonts/space-grotesk.woff" as="font" type="font/woff" crossorigin>
   <link rel="preload" href="/assets/viper402-banner.webp" as="image" type="image/webp" fetchpriority="high">
   <link rel="preconnect" href="https://api.viper402.dev">
-  <link rel="stylesheet" href="/styles.css?v=20261218">
+  <link rel="stylesheet" href="/styles.css?v=20261218b">
 
   <script type="application/ld+json">
   {
@@ -53,28 +53,40 @@
         "name": "Viper402",
         "description": "Solana x402 V2 pre-trade safety and swap routing API and MCP server for autonomous AI agents.",
         "inLanguage": "en",
-        "publisher": { "@id": "https://viper402.dev/#organization" }
+        "publisher": {
+          "@id": "https://viper402.dev/#organization"
+        }
       },
       {
         "@type": "Organization",
         "@id": "https://viper402.dev/#organization",
         "name": "Viper402",
         "url": "https://viper402.dev/",
-        "logo": { "@type": "ImageObject", "url": "https://viper402.dev/logo.webp", "width": 512, "height": 512 }
+        "logo": {
+          "@type": "ImageObject",
+          "url": "https://viper402.dev/logo.webp",
+          "width": 512,
+          "height": 512
+        }
       },
       {
-        "@type": ["SoftwareApplication", "WebAPI"],
+        "@type": [
+          "SoftwareApplication",
+          "WebAPI"
+        ],
         "@id": "https://viper402.dev/#api",
         "name": "Viper402",
         "alternateName": "Viper402 Solana Pre-Trade Safety API",
         "url": "https://viper402.dev/",
         "applicationCategory": "DeveloperApplication",
         "operatingSystem": "Cloudflare Workers (HTTP API), Node.js (MCP server)",
-        "description": "Pay-per-call pre-trade safety and swap-routing API for autonomous Solana trading agents. Returns SAFE, CAUTION or BLOCK verdicts with Token-2022 extension checks, mint and freeze authority status, top-10 holder concentration, Jupiter price impact and recommended slippage, and builds pre-simulated Jupiter swap transactions. Payments use x402 V2 in USDC on Solana or Base mainnet.",
+        "description": "Pay-per-call pre-trade safety and swap-routing API for autonomous Solana trading agents. Returns SAFE, CAUTION or BLOCK verdicts with Token-2022 extension checks, mint and freeze authority status, top-10 holder concentration, Jupiter price impact and recommended slippage, and builds pre-simulated Jupiter swap transactions. On Base it offers the same five checks for ERC-20 tokens, including honeypot and tax screening, holder risk, a pre-sign transaction firewall and preflight-gated swaps. Payments use x402 V2 in USDC on Solana or Base mainnet.",
         "image": "https://viper402.dev/og-image.png",
         "softwareVersion": "1.0.0",
         "documentation": "https://api.viper402.dev/.well-known/x402",
-        "provider": { "@id": "https://viper402.dev/#organization" },
+        "provider": {
+          "@id": "https://viper402.dev/#organization"
+        },
         "featureList": [
           "SAFE / CAUTION / BLOCK pre-trade verdict with 0-100 risk score",
           "Token-2022 extension audit (PermanentDelegate, TransferHook, TransferFeeConfig)",
@@ -82,10 +94,10 @@
           "Top-10 holder concentration excluding LP vaults",
           "Jupiter quote price impact and recommended slippage",
           "Pre-simulated unsigned Jupiter swap transactions",
-          "x402 V2 pay-per-call in USDC on Solana or Base, no API keys",
+          "x402 V2 pay-per-call in USDC on Solana or Base, no API keys; listed in Coinbase CDP x402 Bazaar",
           "Top-holder, whale and LP concentration risk with DEX pools and protocol vaults excluded",
           "Fail-closed pre-sign Solana transaction firewall: drainer and takeover detection (System Assign, SPL SetAuthority, delegate approvals) plus mainnet simulation with SOL and token deltas",
-          "MCP server with preflight_token, batch_preflight_tokens, holder_risk, simulate_tx and build_safe_swap tools"
+          "10 paid endpoints and 10 MCP tools with 1:1 Solana + Base parity: preflight, batch-preflight, holder-risk, simulate-tx and build-safe-swap on each chain"
         ],
         "offers": [
           {
@@ -141,6 +153,42 @@
             "priceCurrency": "USD",
             "url": "https://api.viper402.dev/v1/base/preflight",
             "availability": "https://schema.org/InStock"
+          },
+          {
+            "@type": "Offer",
+            "name": "POST /v1/base/batch-preflight",
+            "description": "Base (eip155:8453) batch pre-trade safety preflight for up to 10 ERC-20 addresses in one call",
+            "price": "0.04",
+            "priceCurrency": "USD",
+            "url": "https://api.viper402.dev/v1/base/batch-preflight",
+            "availability": "https://schema.org/InStock"
+          },
+          {
+            "@type": "Offer",
+            "name": "POST /v1/base/holder-risk",
+            "description": "Base (eip155:8453) top-holder, whale and LP concentration risk, LP lock % and creator/owner share",
+            "price": "0.025",
+            "priceCurrency": "USD",
+            "url": "https://api.viper402.dev/v1/base/holder-risk",
+            "availability": "https://schema.org/InStock"
+          },
+          {
+            "@type": "Offer",
+            "name": "POST /v1/base/simulate-tx",
+            "description": "Base (eip155:8453) fail-closed pre-sign transaction firewall: ERC-20 / Permit2 / router calldata decoding, spender screening and eth_simulateV1 simulation",
+            "price": "0.02",
+            "priceCurrency": "USD",
+            "url": "https://api.viper402.dev/v1/base/simulate-tx",
+            "availability": "https://schema.org/InStock"
+          },
+          {
+            "@type": "Offer",
+            "name": "POST /v1/base/build-safe-swap",
+            "description": "Base (eip155:8453) preflight-gated swap transaction via KyberSwap / ParaSwap with approval transaction and sequential simulation",
+            "price": "0.015",
+            "priceCurrency": "USD",
+            "url": "https://api.viper402.dev/v1/base/build-safe-swap",
+            "availability": "https://schema.org/InStock"
           }
         ]
       },
@@ -151,42 +199,66 @@
           {
             "@type": "Question",
             "name": "What is x402 V2 and how does Viper402 use it on Solana?",
-            "acceptedAnswer": { "@type": "Answer", "text": "x402 is an open protocol that revives the HTTP 402 Payment Required status code so software, including AI agents, can pay for an API call inline. When a paid Viper402 call has no payment, the API answers 402 with a PAYMENT-REQUIRED header describing the price, the USDC asset and the Solana network (CAIP-2 solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp). The client signs a USDC payment and retries with a PAYMENT-SIGNATURE header." }
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "x402 is an open protocol that revives the HTTP 402 Payment Required status code so software, including AI agents, can pay for an API call inline. When a paid Viper402 call has no payment, the API answers 402 with a PAYMENT-REQUIRED header describing the price, the USDC asset and the Solana network (CAIP-2 solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp). The client signs a USDC payment and retries with a PAYMENT-SIGNATURE header."
+            }
           },
           {
             "@type": "Question",
             "name": "Do I need an account or API key to use Viper402?",
-            "acceptedAnswer": { "@type": "Answer", "text": "No. Viper402 has no accounts and no API keys. Unpaid calls return HTTP 402 by default. For development and testing you can opt in to a free tier of 15 calls per day per IP with the header X-Viper402-Free-Tier: 1 or ?free=1. Paid calls are charged per request in USDC through x402 V2." }
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. Viper402 has no accounts and no API keys. Unpaid calls return HTTP 402 by default. For development and testing you can opt in to a free tier of 15 calls per day per IP with the header X-Viper402-Free-Tier: 1 or ?free=1. Paid calls are charged per request in USDC through x402 V2."
+            }
           },
           {
             "@type": "Question",
             "name": "How does PayAI settlement work, and does the agent pay gas?",
-            "acceptedAnswer": { "@type": "Answer", "text": "Viper402 uses the PayAI facilitator (https://facilitator.payai.network). The agent signs a USDC transfer authorization and the facilitator submits it on Solana and pays the network fee, so the paying wallet does not need SOL for gas. Settlement only happens when the call succeeds; 4xx and 5xx responses are not settled." }
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Viper402 uses the PayAI facilitator (https://facilitator.payai.network). The agent signs a USDC transfer authorization and the facilitator submits it on Solana and pays the network fee, so the paying wallet does not need SOL for gas. Settlement only happens when the call succeeds; 4xx and 5xx responses are not settled."
+            }
           },
           {
             "@type": "Question",
             "name": "Which Token-2022 risks does Viper402 detect?",
-            "acceptedAnswer": { "@type": "Answer", "text": "Viper402 reads Token-2022 mint extensions such as PermanentDelegate (a delegate that can move or burn tokens from any holder), TransferHook (custom on-chain logic on every transfer, which can block sells), TransferFeeConfig (a fee taken on transfers), MintCloseAuthority and mutable metadata. A permanent delegate triggers a BLOCK verdict." }
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Viper402 reads Token-2022 mint extensions such as PermanentDelegate (a delegate that can move or burn tokens from any holder), TransferHook (custom on-chain logic on every transfer, which can block sells), TransferFeeConfig (a fee taken on transfers), MintCloseAuthority and mutable metadata. A permanent delegate triggers a BLOCK verdict."
+            }
           },
           {
             "@type": "Question",
             "name": "What do the SAFE, CAUTION and BLOCK verdicts mean?",
-            "acceptedAnswer": { "@type": "Answer", "text": "SAFE means no major risk flags were found. CAUTION means risks such as high holder concentration or mutable metadata were found and the agent should size down or add checks. BLOCK means a critical risk such as an active permanent delegate was found. build-safe-swap refuses BLOCK tokens with HTTP 422. Verdicts are risk signals, not financial advice or a guarantee against loss." }
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "SAFE means no major risk flags were found. CAUTION means risks such as high holder concentration or mutable metadata were found and the agent should size down or add checks. BLOCK means a critical risk such as an active permanent delegate was found. build-safe-swap refuses BLOCK tokens with HTTP 422. Verdicts are risk signals, not financial advice or a guarantee against loss."
+            }
           },
           {
             "@type": "Question",
             "name": "Is Viper402 custodial? Does it hold keys or funds?",
-            "acceptedAnswer": { "@type": "Answer", "text": "No. Viper402 is non-custodial. build-safe-swap returns an unsigned transaction that your agent signs and submits itself. The server only knows the public USDC receiving address for payments, and no private key is stored on it." }
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. Viper402 is non-custodial. build-safe-swap returns an unsigned transaction that your agent signs and submits itself. The server only knows the public USDC receiving address for payments, and no private key is stored on it."
+            }
           },
           {
             "@type": "Question",
             "name": "How fast is a Viper402 preflight?",
-            "acceptedAnswer": { "@type": "Answer", "text": "In live tests on api.viper402.dev, uncached preflights took roughly 180 to 380 ms because they query Solana RPC and Jupiter. Results for a mint are cached at the edge for 15 seconds, and cached responses came back in about 4 to 5 ms of server time." }
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "In live tests on api.viper402.dev, uncached preflights took roughly 180 to 380 ms because they query Solana RPC and Jupiter. Results for a mint are cached at the edge for 15 seconds, and cached responses came back in about 4 to 5 ms of server time."
+            }
           },
           {
             "@type": "Question",
             "name": "How do I connect Viper402 to Claude, Cursor, elizaOS or Solana Agent Kit?",
-            "acceptedAnswer": { "@type": "Answer", "text": "Use the viper402-mcp MCP server, which exposes the preflight_token, batch_preflight_tokens, holder_risk, simulate_tx and build_safe_swap tools over stdio and can be configured in any MCP client. Agents that speak HTTP can call the REST endpoints directly and handle x402 payments with @x402/fetch and @x402/svm." }
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Use the viper402-mcp MCP server, which exposes the preflight_token, batch_preflight_tokens, holder_risk, simulate_tx and build_safe_swap tools over stdio and can be configured in any MCP client. Agents that speak HTTP can call the REST endpoints directly and handle x402 payments with @x402/fetch and @x402/svm."
+            }
           }
         ]
       }
@@ -223,7 +295,7 @@
       <span class="sb-sep" aria-hidden="true"></span>
       <span class="sb-item" title="Round-trip latency from your browser to the Cloudflare edge (GET /health)"><span class="sb-label">Latency</span> <b id="sb-latency">— ms</b></span>
       <span class="sb-sep" aria-hidden="true"></span>
-      <span class="sb-item sb-endpoints"><b>6</b> paid endpoints <span class="sb-muted">(5 Solana + 1 Base · x402 V2 · Solana or Base USDC)</span></span>
+      <span class="sb-item sb-endpoints"><b>10</b> paid endpoints <span class="sb-muted">(5 Solana + 5 Base · x402 V2 · Solana or Base USDC)</span> · <a class="sb-link sb-bazaar" href="https://api.cdp.coinbase.com/platform/v2/x402/discovery/search?query=viper402" target="_blank" rel="noopener">Live in Coinbase CDP x402 Bazaar <span aria-hidden="true">↗</span></a></span>
       <a class="sb-link" href="https://api.viper402.dev/health" target="_blank" rel="noopener">api.viper402.dev/health <span aria-hidden="true">↗</span></a>
     </div>
   </div>
@@ -243,7 +315,8 @@
         </div>
         <ul class="stats" aria-label="Key facts">
           <li><b>SAFE</b><span>CAUTION · BLOCK verdicts</span></li>
-          <li><b>6</b><span>paid endpoints · Solana + Base</span></li>
+          <li><b>10</b><span>paid endpoints · 5 Solana + 5 Base</span></li>
+          <li><b>10</b><span>MCP tools · 1:1 Solana + Base</span></li>
           <li><b>~$0.01</b><span>USDC per preflight</span></li>
           <li><b>15/day</b><span>free calls per IP (opt-in)</span></li>
           <li><b>0</b><span>private keys on server</span></li>
@@ -683,14 +756,14 @@ JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN</textarea>
       <div class="wrap">
         <div class="section-head">
           <p class="kicker">Endpoints</p>
-          <h2 id="endpoints-title">Six calls between your agent and a bad trade</h2>
-          <p>Base URL <code>https://api.viper402.dev</code>. Five Solana endpoints plus one Base ERC-20 endpoint, each payable in Solana USDC or Base USDC. All paid endpoints accept JSON and answer with JSON.</p>
+          <h2 id="endpoints-title">Ten calls between your agent and a bad trade</h2>
+          <p>Base URL <code>https://api.viper402.dev</code>. <strong>10 paid endpoints</strong> with full 1:1 parity across Solana and Base: preflight, batch-preflight, holder-risk, simulate-tx and build-safe-swap on each chain. Each is payable in Solana USDC or Base USDC, and all paid endpoints accept JSON and answer with JSON. All 10 are <a href="https://api.cdp.coinbase.com/platform/v2/x402/discovery/search?query=viper402" target="_blank" rel="noopener">live in Coinbase CDP x402 Bazaar</a>.</p>
         </div>
 
         <div class="cards" id="pricing">
           <article class="card">
             <div class="card-head">
-              <h3><span class="method">POST</span> /v1/preflight</h3>
+              <h3><span class="method">POST</span> /v1/preflight <span class="tag tag-sol">Solana</span></h3>
               <p class="price"><b>$0.01</b> USDC <span>/ call</span></p>
             </div>
             <p>Pre-trade token safety and execution check for one mint.</p>
@@ -712,7 +785,7 @@ JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN</textarea>
 
           <article class="card card-alt">
             <div class="card-head">
-              <h3><span class="method">POST</span> /v1/batch-preflight</h3>
+              <h3><span class="method">POST</span> /v1/batch-preflight <span class="tag tag-sol">Solana</span></h3>
               <p class="price"><b>$0.04</b> USDC <span>/ call</span></p>
             </div>
             <p>Preflight a whole watchlist of up to 10 mints in one paid call.</p>
@@ -734,7 +807,7 @@ JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN</textarea>
 
           <article class="card">
             <div class="card-head">
-              <h3><span class="method">POST</span> /v1/holder-risk</h3>
+              <h3><span class="method">POST</span> /v1/holder-risk <span class="tag tag-sol">Solana</span></h3>
               <p class="price"><b>$0.025</b> USDC <span>/ call</span></p>
             </div>
             <p>Who really holds the token: top-holder, whale and LP concentration for one mint.</p>
@@ -756,7 +829,7 @@ JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN</textarea>
 
           <article class="card card-alt">
             <div class="card-head">
-              <h3><span class="method">POST</span> /v1/simulate-tx</h3>
+              <h3><span class="method">POST</span> /v1/simulate-tx <span class="tag tag-sol">Solana</span></h3>
               <p class="price"><b>$0.02</b> USDC <span>/ call</span></p>
             </div>
             <p>A fail-closed firewall that checks any transaction <em>before</em> your agent signs it.</p>
@@ -778,7 +851,7 @@ JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN</textarea>
 
           <article class="card">
             <div class="card-head">
-              <h3><span class="method">POST</span> /v1/build-safe-swap</h3>
+              <h3><span class="method">POST</span> /v1/build-safe-swap <span class="tag tag-sol">Solana</span></h3>
               <p class="price"><b>$0.015</b> USDC <span>/ call</span></p>
             </div>
             <p>A swap transaction that has already passed the safety gate and a simulation.</p>
@@ -819,6 +892,91 @@ JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN</textarea>
             </div>
           </article>
 
+          <article class="card">
+            <div class="card-head">
+              <h3><span class="method">POST</span> /v1/base/batch-preflight <span class="tag">Base</span></h3>
+              <p class="price"><b>$0.04</b> USDC <span>/ call</span></p>
+            </div>
+            <p>Preflight a whole Base watchlist of up to 10 ERC-20 addresses in one paid call.</p>
+            <ul class="ticks">
+              <li>1–10 Base ERC-20 <code>addresses</code> per call, duplicates removed automatically</li>
+              <li>Full Base preflight verdict, risk score &amp; flags per token</li>
+              <li>Summary counts: <code>safeCount</code>, <code>cautionCount</code>, <code>blockCount</code>, <code>errorCount</code></li>
+              <li>Runs tokens in parallel with bounded concurrency</li>
+              <li>Per-token error isolation: one bad token returns <code>ERROR</code>, not a failed batch</li>
+              <li>Optional <code>amountUsd</code> price-impact check and <code>side</code></li>
+            </ul>
+            <div class="code">
+              <div class="code-bar"><span>curl</span><button type="button" class="copy" data-copy="curl-base-batch">Copy</button></div>
+              <pre><code id="curl-base-batch">curl -s -X POST https://api.viper402.dev/v1/base/batch-preflight \
+  -H 'content-type: application/json' \
+  -d '{"addresses":["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913","0x940181a94A35A4569E4529A3CDfB74e38FD98631"],"amountUsd":500}'</code></pre>
+            </div>
+          </article>
+
+          <article class="card card-alt">
+            <div class="card-head">
+              <h3><span class="method">POST</span> /v1/base/holder-risk <span class="tag">Base</span></h3>
+              <p class="price"><b>$0.025</b> USDC <span>/ call</span></p>
+            </div>
+            <p>Who really holds the Base token: top-holder, whale and LP concentration for one ERC-20.</p>
+            <ul class="ticks">
+              <li>Top 50 holders from Honeypot.is, combined with GoPlus token security</li>
+              <li>DEX pools labeled via DexScreener; contracts identified with optional RPC <code>eth_getCode</code></li>
+              <li>Top 1 / 5 / 10 / 20 concentration, raw and EOA-only, plus HHI</li>
+              <li>LP lock %, creator &amp; owner share of supply</li>
+              <li>SAFE / CAUTION / BLOCK verdict for holder and LP risk</li>
+            </ul>
+            <div class="code">
+              <div class="code-bar"><span>curl</span><button type="button" class="copy" data-copy="curl-base-holders">Copy</button></div>
+              <pre><code id="curl-base-holders">curl -s -X POST https://api.viper402.dev/v1/base/holder-risk \
+  -H 'content-type: application/json' \
+  -d '{"address":"0x940181a94A35A4569E4529A3CDfB74e38FD98631"}'</code></pre>
+            </div>
+          </article>
+
+          <article class="card">
+            <div class="card-head">
+              <h3><span class="method">POST</span> /v1/base/simulate-tx <span class="tag">Base</span></h3>
+              <p class="price"><b>$0.02</b> USDC <span>/ call</span></p>
+            </div>
+            <p>A fail-closed firewall that checks any Base transaction <em>before</em> your agent signs it.</p>
+            <ul class="ticks">
+              <li>Accepts <code>{from, to, data, value}</code> and decodes ERC-20, ERC-721, Permit2, Multicall &amp; Base router calldata</li>
+              <li>Screens targets &amp; spenders via GoPlus address &amp; approval security and Sourcify contract verification</li>
+              <li>Simulates with Base RPC <code>eth_simulateV1</code>: ETH &amp; token deltas plus approvals granted</li>
+              <li>Any revert or simulation failure returns <strong>BLOCK</strong></li>
+            </ul>
+            <div class="code">
+              <div class="code-bar"><span>curl</span><button type="button" class="copy" data-copy="curl-base-simulate">Copy</button></div>
+              <pre><code id="curl-base-simulate">curl -s -X POST https://api.viper402.dev/v1/base/simulate-tx \
+  -H 'content-type: application/json' \
+  -d '{"from":"&lt;AGENT_WALLET&gt;","to":"0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913","data":"&lt;calldata&gt;"}'</code></pre>
+            </div>
+          </article>
+
+          <article class="card card-alt">
+            <div class="card-head">
+              <h3><span class="method">POST</span> /v1/base/build-safe-swap <span class="tag">Base</span></h3>
+              <p class="price"><b>$0.015</b> USDC <span>/ call</span></p>
+            </div>
+            <p>A Base swap transaction that has already passed the safety gate and a simulation.</p>
+            <ul class="ticks">
+              <li>Preflights non-canonical tokens and rejects BLOCK tokens with HTTP 422</li>
+              <li>Quotes &amp; builds via KyberSwap, with ParaSwap / Velora fallback</li>
+              <li>Adds an ERC-20 <code>approvalTransaction</code> when the allowance is too low</li>
+              <li>Simulates approval + swap in sequence with <code>eth_simulateV1</code> (failure returns 422)</li>
+              <li>Returns <strong>unsigned</strong> transactions; your agent signs and sends them</li>
+              <li>Supports native ETH via <code>0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE</code></li>
+            </ul>
+            <div class="code">
+              <div class="code-bar"><span>curl</span><button type="button" class="copy" data-copy="curl-base-swap">Copy</button></div>
+              <pre><code id="curl-base-swap">curl -s -X POST https://api.viper402.dev/v1/base/build-safe-swap \
+  -H 'content-type: application/json' \
+  -d '{"sender":"&lt;AGENT_WALLET&gt;","tokenIn":"0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE","tokenOut":"0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913","amount":"10000000000000000"}'</code></pre>
+            </div>
+          </article>
+
         </div>
 
         <div class="free-tier">
@@ -839,7 +997,7 @@ JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN</textarea>
         <div class="section-head">
           <p class="kicker">MCP Server</p>
           <h2 id="mcp-title">Plug Viper402 into your agent stack</h2>
-          <p>Viper402 offers a hosted remote Streamable HTTP MCP endpoint (<code>https://api.viper402.dev/mcp</code>) and <code>viper402-mcp</code>, a stdio MCP server. Both have the same six tools: <code>preflight_token</code> ($0.01), <code>batch_preflight_tokens</code> ($0.04, up to 10 mints), <code>holder_risk</code> ($0.025), <code>simulate_tx</code> ($0.02, pre-sign firewall), <code>build_safe_swap</code> ($0.015) and <code>base_preflight_token</code> ($0.01, Base ERC-20). They work with Claude Code, Cursor, and any MCP-compatible host such as elizaOS or a Solana Agent Kit agent. Without <code>SOLANA_PRIVATE_KEY</code> it opts in to the free tier automatically.</p>
+          <p>Viper402 offers a hosted remote Streamable HTTP MCP endpoint (<code>https://api.viper402.dev/mcp</code>) and <code>viper402-mcp</code>, a stdio MCP server. Both have the same <strong>10 tools</strong> (5 Solana + 5 Base, 1:1 parity). Solana: <code>preflight_token</code> ($0.01), <code>batch_preflight_tokens</code> ($0.04, up to 10 mints), <code>holder_risk</code> ($0.025), <code>simulate_tx</code> ($0.02, pre-sign firewall) and <code>build_safe_swap</code> ($0.015). Base: <code>base_preflight_token</code> ($0.01), <code>base_batch_preflight_tokens</code> ($0.04), <code>base_holder_risk</code> ($0.025), <code>base_simulate_tx</code> ($0.02) and <code>base_build_safe_swap</code> ($0.015). They work with Claude Code, Cursor, and any MCP-compatible host such as elizaOS or a Solana Agent Kit agent. Without <code>SOLANA_PRIVATE_KEY</code> it opts in to the free tier automatically.</p>
         </div>
 
         <div class="grid-2 grid-quick">
@@ -918,7 +1076,7 @@ console.log(await res.json());</code></pre>
         <div class="sdk" id="sdk">
           <div class="sdk-copy">
             <h3>TypeScript SDK: <code>viper402-sdk</code></h3>
-            <p>Zero-dependency client with <code>preflight</code>, <code>batchPreflight</code>, <code>holderRisk</code>, <code>simulateTx</code>, <code>buildSafeSwap</code>, <code>basePreflight</code> (Base ERC-20) and <code>health</code>. Pass an <code>@x402/fetch</code> payment wrapper for automatic USDC payments, and plug in the ready-made Solana Agent Kit / Vercel AI SDK / LangChain tools (<code>viper402-sdk/tools</code>) or the ElizaOS plugin (<code>viper402-sdk/eliza</code>). <a href="https://www.npmjs.com/package/viper402-sdk" target="_blank" rel="noopener">View on npm</a>.</p>
+            <p>Zero-dependency client with <code>preflight</code>, <code>batchPreflight</code>, <code>holderRisk</code>, <code>simulateTx</code>, <code>buildSafeSwap</code>, <code>basePreflight</code>, <code>baseBatchPreflight</code>, <code>baseHolderRisk</code>, <code>baseSimulateTx</code>, <code>baseBuildSafeSwap</code> (Base) and <code>health</code>. Pass an <code>@x402/fetch</code> payment wrapper for automatic USDC payments, and plug in the ready-made Solana Agent Kit / Vercel AI SDK / LangChain tools (<code>viper402-sdk/tools</code>) or the ElizaOS plugin (<code>viper402-sdk/eliza</code>). <a href="https://www.npmjs.com/package/viper402-sdk" target="_blank" rel="noopener">View on npm</a>.</p>
             <div class="code">
               <div class="code-bar"><span>install</span><button type="button" class="copy" data-copy="sdk-install">Copy</button></div>
               <pre><code id="sdk-install">npm i viper402-sdk</code></pre>
@@ -1025,6 +1183,9 @@ const plugin = createViper402ElizaPlugin(viper);  // ElizaOS</code></pre>
       </nav>
       <div class="footer-badges">
         <a href="https://x402-list.com/services/viper402" target="_blank" rel="noopener"><img src="https://x402-list.com/badge/viper402.svg" alt="x402-list" width="217" height="28" loading="lazy" decoding="async"></a>
+        <a class="badge-pill badge-cdp" href="https://api.cdp.coinbase.com/platform/v2/x402/discovery/search?query=viper402" target="_blank" rel="noopener"><span class="dot" aria-hidden="true"></span>Live in Coinbase CDP x402 Bazaar · 10 routes</a>
+        <a class="badge-pill" href="https://registry.modelcontextprotocol.io/v0.1/servers?search=dev.viper402" target="_blank" rel="noopener">MCP Registry · dev.viper402/viper402-mcp</a>
+        <a class="badge-pill" href="https://mcptry.com/servers/dev.viper402/viper402-mcp" target="_blank" rel="noopener">mcptry</a>
       </div>
       <p class="fine">© 2026 Viper402 · Solana &amp; Base pre-trade safety for autonomous agents. Risk signals, not financial advice.</p>
     </div>

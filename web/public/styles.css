@@ -361,3 +361,11 @@ pre code{font-size:inherit;color:inherit}
   .lc-top{align-items:flex-start;flex-direction:column}
   .checker-section{padding-top:40px}
 }
+
+/* directory badges + Coinbase CDP x402 Bazaar callout */
+.footer-badges .badge-pill{display:inline-flex;align-items:center;gap:7px;height:28px;padding:0 12px;border:1px solid var(--line2);border-radius:999px;background:rgba(255,255,255,.03);color:var(--text);font-size:.8rem;font-weight:600;text-decoration:none;white-space:nowrap}
+.footer-badges .badge-pill:hover{border-color:var(--green)}
+.footer-badges .badge-cdp{border-color:rgba(20,241,149,.45)}
+.footer-badges .badge-cdp .dot{background:var(--green);box-shadow:0 0 8px var(--green)}
+.sb-bazaar{color:var(--green)}
+.card-head h3 .tag-sol{background:linear-gradient(90deg,#9945FF,#C39BFF);color:#0B0414}

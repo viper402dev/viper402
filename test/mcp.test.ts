@@ -98,7 +98,7 @@ test("ping: empty result, no quota", async () => {
   assert.equal(lim.calls.length, 0);
 });
 
-test("tools/list: same six tools, descriptions and schemas as the stdio viper402-mcp package; no quota", async () => {
+test("tools/list: same 10 tools, descriptions and schemas as the stdio viper402-mcp package; no quota", async () => {
   const lim = mkLimiter();
   const res = await mcp(rpc("tools/list"), {}, mkEnv(lim));
   assert.equal(res.status, 200);

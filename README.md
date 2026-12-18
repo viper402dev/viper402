@@ -6,7 +6,7 @@
 
 <p align="center"><a href="https://viper402.dev">viper402.dev</a> · <a href="https://api.viper402.dev/health">API health</a></p>
 
-Pay-per-call (x402 V2, Solana USDC or Base USDC) pre-trade safety, pre-sign transaction firewall & swap-routing API for autonomous **Solana and Base** trading agents (6 paid endpoints: 5 Solana + 1 Base ERC-20), running on **Cloudflare Workers**, plus an installable stdio MCP server and a hosted remote Streamable HTTP MCP endpoint (`https://api.viper402.dev/mcp`).
+Pay-per-call (x402 V2, Solana USDC or Base USDC) pre-trade safety, pre-sign transaction firewall & swap-routing API for autonomous **Solana and Base** trading agents (10 paid endpoints: 5 Solana + 5 Base, with 1:1 parity), running on **Cloudflare Workers**, plus an installable stdio MCP server and a hosted remote Streamable HTTP MCP endpoint (`https://api.viper402.dev/mcp`).
 
 Default URL: **https://api.viper402.dev**
 
@@ -104,7 +104,7 @@ Installs [`SKILL.md`](SKILL.md), which teaches the agent to run a Viper402 prefl
 
 ### Hosted remote MCP (zero install, Streamable HTTP)
 
-Point any remote MCP client at **https://api.viper402.dev/mcp** (also reachable at **https://viper402.dev/mcp**). Nothing to install or run locally; it exposes the same six tools as `viper402-mcp`.
+Point any remote MCP client at **https://api.viper402.dev/mcp** (also reachable at **https://viper402.dev/mcp**). Nothing to install or run locally; it exposes the same 10 tools as `viper402-mcp` (5 Solana + 5 Base, with 1:1 parity). All 10 paid Solana and Base routes are live in Coinbase CDP x402 Bazaar.
 
 ```json
 {

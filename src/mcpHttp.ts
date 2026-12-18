@@ -1,7 +1,7 @@
 /**
  * Hosted MCP server over Streamable HTTP (stateless) at POST /mcp.
  *
- * Exposes the same six tools as the stdio package viper402-mcp (same names, titles, descriptions,
+ * Exposes the same 10 tools (5 Solana + 5 Base) as the stdio package viper402-mcp (same names, titles, descriptions,
  * input schemas and validation, imported from mcp-server/src/tools.ts), but runs them in-process
  * against the API's own service functions instead of calling /v1/* over HTTP.
  *
