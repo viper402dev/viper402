@@ -107,7 +107,7 @@ test("tools/list: same six tools, descriptions and schemas as the stdio viper402
     name: t.name, title: t.title, description: t.description, inputSchema: t.inputSchema, ...(t.annotations ? { annotations: t.annotations } : {}),
   }));
   assert.deepEqual(body.result.tools, JSON.parse(JSON.stringify(expected)));
-  assert.deepEqual(body.result.tools.map((t: any) => t.name), ["preflight_token", "batch_preflight_tokens", "holder_risk", "simulate_tx", "build_safe_swap", "base_preflight_token"]);
+  assert.deepEqual(body.result.tools.map((t: any) => t.name), ["preflight_token", "batch_preflight_tokens", "holder_risk", "simulate_tx", "build_safe_swap", "base_preflight_token", "base_batch_preflight_tokens", "base_holder_risk", "base_simulate_tx", "base_build_safe_swap"]);
   assert.equal(lim.calls.length, 0);
 });
 

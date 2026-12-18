@@ -46,6 +46,6 @@ To pay per call, add an `env` block:
 
 ## Verify
 
-Once connected, Cline lists five tools: `preflight_token`, `batch_preflight_tokens`, `holder_risk`, `simulate_tx` and `build_safe_swap`.
+Once connected, Cline lists ten tools (5 Solana + 5 Base): `preflight_token`, `batch_preflight_tokens`, `holder_risk`, `simulate_tx`, `build_safe_swap`, `base_preflight_token`, `base_batch_preflight_tokens`, `base_holder_risk`, `base_simulate_tx` and `base_build_safe_swap`.
 
 More detail: [mcp-server/README.md](mcp-server/README.md).

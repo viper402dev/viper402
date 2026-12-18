@@ -98,6 +98,22 @@ Output fields: verdict, riskScore, chain ("base"), chainId (8453), address, toke
 
 Example: curl -s -X POST https://api.viper402.dev/v1/base/preflight -H 'content-type: application/json' -H 'X-Viper402-Free-Tier: 1' -d '{"address":"0x940181a94A35A4569E4529A3CDfB74e38FD98631","amountUsd":500}'
 
+### POST /v1/base/batch-preflight — $0.04 USDC per call
+Batch Base (eip155:8453) ERC-20 preflight for 1 to 10 token addresses in one call (deduped, bounded concurrency, single-token ERROR isolation; 502 only if every token fails).
+Input: { addresses: string[1..10], amountUsd?: number, side?: "buy" | "sell" }
+
+### POST /v1/base/holder-risk — $0.025 USDC per call
+Base (eip155:8453) top-holder, whale & LP concentration risk combining GoPlus token_security, Honeypot.is top-50 holders, DexScreener pool labeling and optional RPC eth_getCode into raw & EOA concentration (top 1/5/10/20, HHI), whale counts, LP lock %, creator/owner share and SAFE/CAUTION/BLOCK verdict.
+Input: { address: string }
+
+### POST /v1/base/simulate-tx — $0.02 USDC per call
+Fail-closed Base (eip155:8453) pre-sign transaction firewall. Decodes ERC-20 / ERC-721 / Permit2 / Multicall / Base router calldata, screens targets & spenders via GoPlus address_security + approval_security and Sourcify v2, and simulates with eth_simulateV1. Any revert or RPC failure => BLOCK.
+Input: { from: string, to: string, data: string, value?: string, approvals?: [{ token, spender }], maxEthOut?: number, expectedRecipient?: string }
+
+### POST /v1/base/build-safe-swap — $0.015 USDC per call
+Preflight-gated Base (eip155:8453) swap builder. Preflights non-canonical tokens (BLOCK -> 422), quotes & builds via KyberSwap (ParaSwap/Velora fallback), adds an ERC-20 approvalTransaction if allowance is low, and simulates sequentially with eth_simulateV1 (failure -> 422). Supports native ETH via 0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE.
+Input: { sender: string, tokenIn: string, tokenOut: string, amount: string, slippageBps?: number }
+
 ### Free
 - GET /health
 - GET /.well-known/x402
@@ -106,7 +122,7 @@ Example: curl -s -X POST https://api.viper402.dev/v1/base/preflight -H 'content-
 ## MCP
 - Package: viper402-mcp (stdio). Live on npm: npx -y viper402-mcp (https://www.npmjs.com/package/viper402-mcp). Source: https://github.com/viper402dev/viper402
 - TypeScript SDK: viper402-sdk (zero dependencies). npm i viper402-sdk (https://www.npmjs.com/package/viper402-sdk). Viper402Client with preflight, batchPreflight, holderRisk, simulateTx, buildSafeSwap, basePreflight (Base ERC-20), health; Solana Agent Kit / Vercel AI SDK / LangChain tools (viper402-sdk/tools) and an ElizaOS plugin (viper402-sdk/eliza).
-- Tools: preflight_token ($0.01), batch_preflight_tokens ($0.04, up to 10 mints), holder_risk ($0.025), simulate_tx ($0.02, pre-sign transaction firewall), build_safe_swap ($0.015), base_preflight_token ($0.01, Base ERC-20)
+- Tools (10 total): preflight_token ($0.01), batch_preflight_tokens ($0.04), holder_risk ($0.025), simulate_tx ($0.02), build_safe_swap ($0.015), base_preflight_token ($0.01), base_batch_preflight_tokens ($0.04), base_holder_risk ($0.025), base_simulate_tx ($0.02), base_build_safe_swap ($0.015)
 - Env: VIPER402_API_URL=https://api.viper402.dev, SOLANA_PRIVATE_KEY (optional; without it the server opts in to the free tier via X-Viper402-Free-Tier: 1), VIPER402_MAX_PRICE_USDC (default 0.05)
 
 ## Verdicts

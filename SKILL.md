@@ -95,6 +95,10 @@ Base URL `https://api.viper402.dev`. All `/v1/*` calls are `POST` with `content-
 | `/v1/simulate-tx` | $0.02 | `{"transaction":"<BASE64_UNSIGNED_TX>","maxSolOut":0.5,"expectedProgramIds":["JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"]}` |
 | `/v1/build-safe-swap` | $0.015 | `{"userPublicKey":"<WALLET>","inputMint":"So11111111111111111111111111111111111111112","outputMint":"<MINT>","amountLamports":"100000000"}` |
 | `/v1/base/preflight` | $0.01 | `{"address":"0x940181a94A35A4569E4529A3CDfB74e38FD98631","amountUsd":500}` (Base ERC-20; alias `token`) |
+| `/v1/base/batch-preflight` | $0.04 | `{"addresses":["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913","0x532f27101965dd16442e59d40670faf5ebb142e4"],"amountUsd":100}` (1-10 Base tokens) |
+| `/v1/base/holder-risk` | $0.025 | `{"address":"0x532f27101965dd16442e59d40670faf5ebb142e4"}` (Base ERC-20) |
+| `/v1/base/simulate-tx` | $0.02 | `{"from":"0x...","to":"0x...","data":"0x...","value":"0x0","maxEthOut":0.5}` (Base pre-sign firewall) |
+| `/v1/base/build-safe-swap` | $0.015 | `{"sender":"0x...","tokenIn":"0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE","tokenOut":"0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913","amount":"10000000000000000","slippageBps":50}` |
 
 Free, no payment: `GET /health`, `GET /.well-known/x402` (discovery catalog with schemas and prices), `GET /openapi.json`.
 

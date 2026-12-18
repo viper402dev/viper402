@@ -412,19 +412,19 @@ test("x402: unpaid POST /v1/base/preflight => 402 with Solana USDC + Base USDC a
   assert.equal(pr.accepts[1].asset.toLowerCase(), USDC.toLowerCase());
 });
 
-test("discovery: 6 paid endpoints across /health, /.well-known/x402 and /openapi.json; version 1.5.0", async () => {
+test("discovery: 10 paid endpoints across /health, /.well-known/x402 and /openapi.json; version 1.5.0", async () => {
   const get = async (p: string) => (await app.fetch(new Request("https://api.viper402.dev" + p), mkEnv(), ctx)).json() as Promise<Record<string, any>>;
   const h = await get("/health");
   assert.equal(h.version, "1.5.0");
-  assert.equal(h.paidEndpoints.length, 6);
+  assert.equal(h.paidEndpoints.length, 10);
   assert.ok(h.paidEndpoints.some((e: { path: string; price: string }) => e.path === "/v1/base/preflight" && e.price === "$0.01"));
   const wk = await get("/.well-known/x402");
-  assert.equal(wk.endpoints.length, 6);
+  assert.equal(wk.endpoints.length, 10);
   assert.ok(wk.resources.includes("https://api.viper402.dev/v1/base/preflight"));
   const oa = await get("/openapi.json");
   assert.equal(oa.info.version, "1.5.0");
   assert.equal(oa.paths["/v1/base/preflight"].post["x-payment-info"].price.amount, "0.01");
-  assert.equal(Object.keys(oa.paths).filter((p) => p.startsWith("/v1/")).length, 6);
+  assert.equal(Object.keys(oa.paths).filter((p) => p.startsWith("/v1/")).length, 10);
 });
 
 const VIRTUAL = "0x0b3e328455c4059EEb9e3f84b5543F74E24e7E1b";

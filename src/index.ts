@@ -7,13 +7,17 @@ import { bazaarResourceServerExtension, declareDiscoveryExtension } from "@x402/
 import { ZodError } from "zod";
 import { buildFacilitatorClients } from "./facilitator.js";
 import { BASE_MAINNET, BASE_USDC, loadConfig, VERSION, type Config, type Env } from "./config.js";
-import { basePreflightExample, basePreflightInputSchema, basePreflightOutputSchema, batchExample, batchInputSchema, batchOutputSchema, discoveryDocument, holderRiskExample, holderRiskInputSchema, holderRiskOutputSchema, openApiDocument, simulateTxExample, simulateTxInputSchema, simulateTxOutputSchema, preflightExample, preflightInputSchema, preflightOutputSchema, swapExample, swapInputSchema, swapOutputSchema } from "./catalog.js";
+import { baseBatchExample, baseBatchInputSchema, baseBatchOutputSchema, baseHolderRiskExample, baseHolderRiskInputSchema, baseHolderRiskOutputSchema, basePreflightExample, basePreflightInputSchema, basePreflightOutputSchema, baseSimulateTxExample, baseSimulateTxInputSchema, baseSimulateTxOutputSchema, baseSwapExample, baseSwapInputSchema, baseSwapOutputSchema, batchExample, batchInputSchema, batchOutputSchema, discoveryDocument, holderRiskExample, holderRiskInputSchema, holderRiskOutputSchema, openApiDocument, simulateTxExample, simulateTxInputSchema, simulateTxOutputSchema, preflightExample, preflightInputSchema, preflightOutputSchema, swapExample, swapInputSchema, swapOutputSchema } from "./catalog.js";
 import { claimNonce, clientIp, freeTierKey, freeTierStub } from "./services/limiter.js";
 import { runPreflight } from "./services/preflight.js";
 import { runBatchPreflight } from "./services/batchPreflight.js";
 import { HolderRiskInputError, runHolderRisk } from "./services/holderRisk.js";
 import { runSimulateTx, SimulateTxInputError } from "./services/simulateTx.js";
 import { BasePreflightInputError, runBasePreflight } from "./services/basePreflight.js";
+import { runBaseBatchPreflight } from "./services/baseBatchPreflight.js";
+import { BaseHolderRiskInputError, runBaseHolderRisk } from "./services/baseHolderRisk.js";
+import { BaseSimulateTxInputError, runBaseSimulateTx } from "./services/baseSimulateTx.js";
+import { buildBaseSafeSwap } from "./services/baseSwapBuilder.js";
 import { buildSafeSwap, SwapBlockedError } from "./services/swapBuilder.js";
 import { UpstreamError } from "./services/upstream.js";
 import { handleMcp, mcpDiscoveryDocument } from "./mcpHttp.js";
@@ -122,6 +126,10 @@ app.get("/health", (c) => {
       { method: "POST", path: "/v1/simulate-tx", price: cfg.priceUsd.simulateTx },
       { method: "POST", path: "/v1/build-safe-swap", price: cfg.priceUsd.buildSafeSwap },
       { method: "POST", path: "/v1/base/preflight", price: cfg.priceUsd.basePreflight, chain: "base" },
+      { method: "POST", path: "/v1/base/batch-preflight", price: cfg.priceUsd.baseBatchPreflight, chain: "base" },
+      { method: "POST", path: "/v1/base/holder-risk", price: cfg.priceUsd.baseHolderRisk, chain: "base" },
+      { method: "POST", path: "/v1/base/simulate-tx", price: cfg.priceUsd.baseSimulateTx, chain: "base" },
+      { method: "POST", path: "/v1/base/build-safe-swap", price: cfg.priceUsd.baseBuildSafeSwap, chain: "base" },
     ],
     scannedChains: ["solana", "base"],
   });
@@ -241,6 +249,58 @@ function getPaywall(cfg: Config): MiddlewareHandler | null {
           output: { example: basePreflightExample, schema: basePreflightOutputSchema as unknown as Record<string, unknown> },
         }),
       },
+      "POST /v1/base/batch-preflight": {
+        accepts: accept(cfg.priceUsd.baseBatchPreflight),
+        description: "Batch Base (eip155:8453) ERC-20 pre-trade safety preflight for up to 10 tokens in one call (per-token verdicts + SAFE/CAUTION/BLOCK/ERROR summary)",
+        mimeType: "application/json",
+        serviceName: cfg.serviceName,
+        tags: ["base", "evm", "erc20", "trading", "safety", "agents", "batch"],
+        extensions: declareDiscoveryExtension({
+          bodyType: "json",
+          input: { addresses: ["0x833589fcd6edb6e08f4c7c32d4f71b54bda02913", "0x532f27101965dd16442e59d40670faf5ebb142e4"], amountUsd: 100, side: "buy" },
+          inputSchema: baseBatchInputSchema as unknown as Record<string, unknown>,
+          output: { example: baseBatchExample, schema: baseBatchOutputSchema as unknown as Record<string, unknown> },
+        }),
+      },
+      "POST /v1/base/holder-risk": {
+        accepts: accept(cfg.priceUsd.baseHolderRisk),
+        description: "Base (eip155:8453) top-holder, whale & LP concentration risk: top 50 holders, DEX pool / burn / lock / contract exclusions, EOA concentration, HHI, LP lock %, creator/owner share and SAFE/CAUTION/BLOCK verdict",
+        mimeType: "application/json",
+        serviceName: cfg.serviceName,
+        tags: ["base", "evm", "erc20", "trading", "safety", "agents", "holders", "whales"],
+        extensions: declareDiscoveryExtension({
+          bodyType: "json",
+          input: { address: baseHolderRiskExample.address },
+          inputSchema: baseHolderRiskInputSchema as unknown as Record<string, unknown>,
+          output: { example: baseHolderRiskExample, schema: baseHolderRiskOutputSchema as unknown as Record<string, unknown> },
+        }),
+      },
+      "POST /v1/base/simulate-tx": {
+        accepts: accept(cfg.priceUsd.baseSimulateTx),
+        description: "Fail-closed Base (eip155:8453) pre-sign transaction firewall: decodes ERC-20 / ERC-721 / Permit2 / Multicall / Base router calldata, checks target & spenders via GoPlus + Sourcify v2, simulates with eth_simulateV1 and returns ETH/token deltas with SAFE/CAUTION/BLOCK verdict",
+        mimeType: "application/json",
+        serviceName: cfg.serviceName,
+        tags: ["base", "evm", "security", "simulation", "wallet", "agents", "firewall"],
+        extensions: declareDiscoveryExtension({
+          bodyType: "json",
+          input: { from: baseSimulateTxExample.from, to: baseSimulateTxExample.to, data: "0x095ea7b30000000000000000000000006131b5fae19ea4f9d964eac0408e4408b66337b500000000000000000000000000000000000000000000000000000000000f4240" },
+          inputSchema: baseSimulateTxInputSchema as unknown as Record<string, unknown>,
+          output: { example: baseSimulateTxExample, schema: baseSimulateTxOutputSchema as unknown as Record<string, unknown> },
+        }),
+      },
+      "POST /v1/base/build-safe-swap": {
+        accepts: accept(cfg.priceUsd.baseBuildSafeSwap),
+        description: "Preflight-gated Base (eip155:8453) swap transaction via KyberSwap (ParaSwap/Velora fallback), with ERC-20 approvalTransaction when needed and sequential eth_simulateV1 verification",
+        mimeType: "application/json",
+        serviceName: cfg.serviceName,
+        tags: ["base", "evm", "swap", "kyberswap", "agents"],
+        extensions: declareDiscoveryExtension({
+          bodyType: "json",
+          input: { sender: baseSwapExample.swapTransaction.from, tokenIn: "0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE", tokenOut: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", amount: "10000000000000000", slippageBps: 50 },
+          inputSchema: baseSwapInputSchema as unknown as Record<string, unknown>,
+          output: { example: baseSwapExample, schema: baseSwapOutputSchema as unknown as Record<string, unknown> },
+        }),
+      },
     },
     resourceServer,
   );
@@ -333,6 +393,32 @@ app.post("/v1/base/preflight", async (c) => {
   return c.json(await runBasePreflight(c.get("cfg"), body));
 });
 
+app.post("/v1/base/batch-preflight", async (c) => {
+  const body = await c.req.json().catch(() => null);
+  if (!body || typeof body !== "object" || Array.isArray(body)) return c.json({ error: "INVALID_JSON" }, 400);
+  return c.json(await runBaseBatchPreflight(c.get("cfg"), body));
+});
+
+app.post("/v1/base/holder-risk", async (c) => {
+  const body = await c.req.json().catch(() => null);
+  if (!body || typeof body !== "object" || Array.isArray(body)) return c.json({ error: "INVALID_JSON" }, 400);
+  return c.json(await runBaseHolderRisk(c.get("cfg"), body));
+});
+
+app.post("/v1/base/simulate-tx", async (c) => {
+  const body = await c.req.json().catch(() => null);
+  if (!body || typeof body !== "object" || Array.isArray(body)) return c.json({ error: "INVALID_JSON" }, 400);
+  return c.json(await runBaseSimulateTx(c.get("cfg"), body));
+});
+
+app.post("/v1/base/build-safe-swap", async (c) => {
+  const body = await c.req.json().catch(() => null);
+  if (!body || typeof body !== "object" || Array.isArray(body)) return c.json({ error: "INVALID_JSON" }, 400);
+  const idem = c.req.header("idempotency-key");
+  if (idem && !(await claimNonce(c.env, "base-swap-idem", idem, 120))) return c.json({ error: "DUPLICATE_REQUEST" }, 409);
+  return c.json(await buildBaseSafeSwap(c.get("cfg"), body));
+});
+
 app.notFound((c) => c.json({ error: "NOT_FOUND", catalog: new URL(c.req.url).origin + "/.well-known/x402" }, 404));
 
 // Errors return 4xx/5xx; the x402 middleware only settles on 2xx, so failed calls aren't charged.
@@ -341,6 +427,8 @@ app.onError((err, c) => {
   if (err instanceof SwapBlockedError) return c.json(err.body, err.status);
   if (err instanceof SimulateTxInputError) return c.json({ error: err.code, message: err.message }, 400);
   if (err instanceof BasePreflightInputError) return c.json({ error: err.code, message: err.message }, 400);
+  if (err instanceof BaseHolderRiskInputError) return c.json({ error: err.code, message: err.message }, 400);
+  if (err instanceof BaseSimulateTxInputError) return c.json({ error: err.code, message: err.message }, 400);
   if (err instanceof HolderRiskInputError) return c.json({ error: err.code, message: err.message }, 400);
   if (err instanceof UpstreamError) {
     console.warn("[upstream]", err.source, err.status ?? "");

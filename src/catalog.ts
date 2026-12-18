@@ -400,6 +400,225 @@ export const basePreflightExample = {
   cached: false,
 };
 
+
+export const baseBatchInputSchema = {
+  type: "object",
+  required: ["addresses"],
+  properties: {
+    addresses: {
+      type: "array",
+      minItems: 1,
+      maxItems: 10,
+      items: { type: "string", pattern: "^0x[0-9a-fA-F]{40}$" },
+      description: "1 to 10 Base (eip155:8453) ERC-20 token contract addresses (deduped)",
+    },
+    amountUsd: { type: "number", default: 100, description: "Optional trade size in USD for price-impact estimate" },
+    side: { type: "string", enum: ["buy", "sell"], default: "buy" },
+  },
+  additionalProperties: false,
+} as const;
+
+export const baseBatchOutputSchema = {
+  type: "object",
+  required: ["chain", "count", "safeCount", "cautionCount", "blockCount", "errorCount", "amountUsd", "side", "results", "latencyMs"],
+  properties: {
+    chain: { type: "string", enum: ["base"] },
+    count: { type: "integer" },
+    safeCount: { type: "integer" },
+    cautionCount: { type: "integer" },
+    blockCount: { type: "integer" },
+    errorCount: { type: "integer" },
+    amountUsd: { type: "number" },
+    side: { type: "string", enum: ["buy", "sell"] },
+    results: { type: "array", items: { type: "object" } },
+    latencyMs: { type: "integer" },
+  },
+} as const;
+
+export const baseBatchExample = {
+  chain: "base",
+  count: 2,
+  safeCount: 2,
+  cautionCount: 0,
+  blockCount: 0,
+  errorCount: 0,
+  amountUsd: 100,
+  side: "buy",
+  results: [
+    { chain: "base", address: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913", symbol: "USDC", verdict: "SAFE", riskScore: 0, flags: ["BASE_CANONICAL_TOKEN"] },
+    { chain: "base", address: "0x532f27101965dd16442e59d40670faf5ebb142e4", symbol: "BRETT", verdict: "SAFE", riskScore: 10, flags: [] },
+  ],
+  latencyMs: 620,
+};
+
+export const baseHolderRiskInputSchema = {
+  type: "object",
+  required: ["address"],
+  properties: {
+    address: { type: "string", pattern: "^0x[0-9a-fA-F]{40}$", description: "Base (eip155:8453) ERC-20 token contract address" },
+  },
+  additionalProperties: false,
+} as const;
+
+export const baseHolderRiskOutputSchema = {
+  type: "object",
+  required: ["chain", "address", "verdict", "riskScore", "flags", "concentration", "whales", "lp", "holders", "sources", "cached", "latencyMs"],
+  properties: {
+    chain: { type: "string", enum: ["base"] },
+    address: { type: "string" },
+    name: { type: ["string", "null"] },
+    symbol: { type: ["string", "null"] },
+    verdict: { type: "string", enum: ["SAFE", "CAUTION", "BLOCK"] },
+    riskScore: { type: "integer", minimum: 0, maximum: 100 },
+    flags: { type: "array", items: { type: "string" } },
+    totalSupply: { type: ["string", "null"] },
+    holderCount: { type: ["integer", "null"] },
+    concentration: { type: "object" },
+    whales: { type: "object" },
+    lp: { type: "object" },
+    creatorPct: { type: ["number", "null"] },
+    ownerPct: { type: ["number", "null"] },
+    burnPct: { type: "number" },
+    holders: { type: "array", items: { type: "object" } },
+    sources: { type: "object" },
+    cached: { type: "boolean" },
+    latencyMs: { type: "integer" },
+  },
+} as const;
+
+export const baseHolderRiskExample = {
+  chain: "base",
+  address: "0x532f27101965dd16442e59d40670faf5ebb142e4",
+  name: "Brett",
+  symbol: "BRETT",
+  verdict: "SAFE",
+  riskScore: 10,
+  flags: [],
+  totalSupply: "9999997543.97",
+  holderCount: 742000,
+  concentration: { top1Pct: 11.98, top5Pct: 24.5, top10Pct: 33.2, top20Pct: 44.1, eoaTop1Pct: 3.85, eoaTop5Pct: 14.1, eoaTop10Pct: 21.4, eoaTop20Pct: 29.8, hhi: 265, eoaHhi: 58 },
+  whales: { over1Pct: 15, over5Pct: 1, over10Pct: 1, eoaOver1Pct: 9, eoaOver5Pct: 0, eoaOver10Pct: 0 },
+  lp: { holderCount: 4, totalLpPct: 99.9, lockedLpPct: 98.5, largestUnlockedLpPct: 0.4, topLpHolders: [] },
+  creatorPct: 0,
+  ownerPct: 0,
+  burnPct: 0,
+  holders: [],
+  sources: { goplus: "ok", honeypotIs: "ok", dexscreener: "ok", rpcCodeCheck: "skipped" },
+  cached: false,
+  latencyMs: 310,
+};
+
+export const baseSimulateTxInputSchema = {
+  type: "object",
+  required: ["from", "to", "data"],
+  properties: {
+    from: { type: "string", pattern: "^0x[0-9a-fA-F]{40}$", description: "Sender EOA or smart-account address" },
+    to: { type: "string", pattern: "^0x[0-9a-fA-F]{40}$", description: "Target contract or recipient address" },
+    data: { type: "string", pattern: "^0x([0-9a-fA-F]{2})*$", description: "0x-prefixed hex calldata (use 0x for plain ETH transfer)" },
+    value: { type: "string", description: "Optional ETH value in wei (decimal or 0x-hex string, default 0x0)" },
+    approvals: {
+      type: "array",
+      maxItems: 10,
+      items: {
+        type: "object",
+        required: ["token", "spender"],
+        properties: {
+          token: { type: "string", pattern: "^0x[0-9a-fA-F]{40}$" },
+          spender: { type: "string", pattern: "^0x[0-9a-fA-F]{40}$" },
+        },
+      },
+      description: "Optional additional { token, spender } pairs to screen via GoPlus",
+    },
+    maxEthOut: { type: "number", minimum: 0, description: "Optional maximum ETH outflow allowed before BLOCK" },
+    expectedRecipient: { type: "string", pattern: "^0x[0-9a-fA-F]{40}$", description: "Optional expected recipient of swap/transfer output" },
+  },
+  additionalProperties: false,
+} as const;
+
+export const baseSimulateTxOutputSchema = {
+  type: "object",
+  required: ["chain", "verdict", "riskScore", "flags", "from", "to", "decodedCalls", "approvals", "ethDeltaWei", "ethDelta", "tokenDeltas", "simulation", "sources", "latencyMs"],
+  properties: {
+    chain: { type: "string", enum: ["base"] },
+    verdict: { type: "string", enum: ["SAFE", "CAUTION", "BLOCK"] },
+    riskScore: { type: "integer", minimum: 0, maximum: 100 },
+    flags: { type: "array", items: { type: "string" } },
+    from: { type: "string" },
+    to: { type: "string" },
+    toLabel: { type: ["string", "null"] },
+    toVerified: { type: ["boolean", "null"] },
+    decodedCalls: { type: "array", items: { type: "object" } },
+    approvals: { type: "array", items: { type: "object" } },
+    ethDeltaWei: { type: "string" },
+    ethDelta: { type: "number" },
+    tokenDeltas: { type: "array", items: { type: "object" } },
+    simulation: { type: "object" },
+    sources: { type: "object" },
+    latencyMs: { type: "integer" },
+  },
+} as const;
+
+export const baseSimulateTxExample = {
+  chain: "base",
+  verdict: "SAFE",
+  riskScore: 0,
+  flags: [],
+  from: "0x4200000000000000000000000000000000000006",
+  to: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+  toLabel: "USDC",
+  toVerified: true,
+  decodedCalls: [{ selector: "0x095ea7b3", signature: "approve(address,uint256)", protocol: "ERC-20", token: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913", spender: "0x6131b5fae19ea4f9d964eac0408e4408b66337b5", amountRaw: "1000000", unlimited: false }],
+  approvals: [{ token: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913", spender: "0x6131b5fae19ea4f9d964eac0408e4408b66337b5", spenderLabel: "KyberSwap MetaAggregationRouterV2", amountRaw: "1000000", unlimited: false, source: "log", maliciousSpender: false }],
+  ethDeltaWei: "0",
+  ethDelta: 0,
+  tokenDeltas: [],
+  simulation: { success: true, gasUsed: "55412", revertReason: null, logsCount: 1 },
+  sources: { rpc: "base-rpc.publicnode.com", goplusAddress: "ok", goplusApproval: "ok", sourcify: "ok" },
+  latencyMs: 245,
+};
+
+export const baseSwapInputSchema = {
+  type: "object",
+  required: ["sender", "tokenIn", "tokenOut", "amount"],
+  properties: {
+    sender: { type: "string", pattern: "^0x[0-9a-fA-F]{40}$", description: "Sender Base EVM address" },
+    tokenIn: { type: "string", pattern: "^0x[0-9a-fA-F]{40}$", description: "Input ERC-20 address or 0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE for native ETH" },
+    tokenOut: { type: "string", pattern: "^0x[0-9a-fA-F]{40}$", description: "Output ERC-20 address or 0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE for native ETH" },
+    amount: { type: "string", pattern: "^[1-9][0-9]{0,38}$", description: "Input amount in smallest base units (wei / token decimals)" },
+    slippageBps: { type: "integer", minimum: 1, maximum: 5000, default: 50, description: "Max slippage in basis points (default 50 = 0.5%)" },
+  },
+  additionalProperties: false,
+} as const;
+
+export const baseSwapOutputSchema = {
+  type: "object",
+  required: ["chain", "verdict", "swapTransaction", "needsApproval", "slippageBps", "quote", "simulation", "preflight", "latencyMs"],
+  properties: {
+    chain: { type: "string", enum: ["base"] },
+    verdict: { type: "string", enum: ["SAFE", "CAUTION"] },
+    swapTransaction: { type: "object" },
+    approvalTransaction: { type: "object" },
+    needsApproval: { type: "boolean" },
+    slippageBps: { type: "integer" },
+    quote: { type: "object" },
+    simulation: { type: "object" },
+    preflight: { type: "array", items: { type: "object" } },
+    latencyMs: { type: "integer" },
+  },
+} as const;
+
+export const baseSwapExample = {
+  chain: "base",
+  verdict: "SAFE",
+  swapTransaction: { chainId: 8453, from: "0x4200000000000000000000000000000000000006", to: "0x6131b5fae19ea4f9d964eac0408e4408b66337b5", data: "0xe21fd0e9...", value: "0x2386f26fc10000", gas: "350843" },
+  needsApproval: false,
+  slippageBps: 50,
+  quote: { inAmount: "10000000000000000", outAmount: "15012878", minOut: "14937813", priceImpactPct: 0.24, routeLabels: ["uniswap-v3"], aggregator: "kyberswap" },
+  simulation: { success: true, gasUsed: "264730", tokenDeltas: [{ token: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913", deltaRaw: "15012878" }] },
+  preflight: [],
+  latencyMs: 540,
+};
+
 export function discoveryDocument(config: Config) {
   const base = config.publicBaseUrl;
   const endpoints = [
@@ -457,6 +676,46 @@ export function discoveryDocument(config: Config) {
       inputSchema: basePreflightInputSchema,
       outputSchema: basePreflightOutputSchema,
       example: { input: { address: basePreflightExample.address, amountUsd: 100 }, output: basePreflightExample },
+    },
+    {
+      resource: base + "/v1/base/batch-preflight",
+      method: "POST",
+      chain: "base",
+      description: "Batch Base (eip155:8453) ERC-20 pre-trade safety preflight for up to 10 token addresses in one call: per-token SAFE/CAUTION/BLOCK verdicts plus summary counts. Single-token errors are isolated as verdict ERROR.",
+      price: config.priceUsd.baseBatchPreflight,
+      inputSchema: baseBatchInputSchema,
+      outputSchema: baseBatchOutputSchema,
+      example: { input: { addresses: ["0x833589fcd6edb6e08f4c7c32d4f71b54bda02913", "0x532f27101965dd16442e59d40670faf5ebb142e4"], amountUsd: 100, side: "buy" }, output: baseBatchExample },
+    },
+    {
+      resource: base + "/v1/base/holder-risk",
+      method: "POST",
+      chain: "base",
+      description: "Base (eip155:8453) top-holder, whale & LP concentration risk: combines GoPlus token_security, Honeypot.is top-50 holders, DexScreener pair labeling and on-chain eth_getCode checks into raw and EOA concentration, HHI, LP lock %, creator/owner share and a SAFE/CAUTION/BLOCK verdict.",
+      price: config.priceUsd.baseHolderRisk,
+      inputSchema: baseHolderRiskInputSchema,
+      outputSchema: baseHolderRiskOutputSchema,
+      example: { input: { address: baseHolderRiskExample.address }, output: baseHolderRiskExample },
+    },
+    {
+      resource: base + "/v1/base/simulate-tx",
+      method: "POST",
+      chain: "base",
+      description: "Fail-closed Base (eip155:8453) pre-sign transaction firewall: decodes ERC-20 / ERC-721 / Permit2 / Multicall / Base router calldata, screens targets & spenders via GoPlus address_security + approval_security and Sourcify v2, and simulates with eth_simulateV1. Any revert or RPC failure => BLOCK.",
+      price: config.priceUsd.baseSimulateTx,
+      inputSchema: baseSimulateTxInputSchema,
+      outputSchema: baseSimulateTxOutputSchema,
+      example: { input: { from: baseSimulateTxExample.from, to: baseSimulateTxExample.to, data: "0x095ea7b30000000000000000000000006131b5fae19ea4f9d964eac0408e4408b66337b500000000000000000000000000000000000000000000000000000000000f4240" }, output: baseSimulateTxExample },
+    },
+    {
+      resource: base + "/v1/base/build-safe-swap",
+      method: "POST",
+      chain: "base",
+      description: "Preflight-gated Base (eip155:8453) swap builder: preflights non-canonical tokens (BLOCK -> 422), quotes and builds an unsigned swap via KyberSwap (ParaSwap/Velora fallback), builds an ERC-20 approvalTransaction if allowance is low, and simulates both sequentially via eth_simulateV1.",
+      price: config.priceUsd.baseBuildSafeSwap,
+      inputSchema: baseSwapInputSchema,
+      outputSchema: baseSwapOutputSchema,
+      example: { input: { sender: baseSwapExample.swapTransaction.from, tokenIn: "0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE", tokenOut: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", amount: "10000000000000000", slippageBps: 50 }, output: baseSwapExample },
     },
   ];
   return {
@@ -617,6 +876,45 @@ export function openApiDocument(config: Config) {
         basePreflightOutputSchema,
         basePreflightExample,
         { "502": { description: "Both security sources (GoPlus and Honeypot.is) unavailable; not charged" } },
+      ),
+      "/v1/base/batch-preflight": paid(
+        "base_batch_preflight",
+        "Batch Base ERC-20 pre-trade safety preflight (up to 10 tokens)",
+        "Batch pre-trade safety preflight for up to 10 Base (eip155:8453) ERC-20 tokens in one call: per-token SAFE/CAUTION/BLOCK verdicts plus summary counts.",
+        config.priceUsd.baseBatchPreflight,
+        baseBatchInputSchema,
+        baseBatchOutputSchema,
+        baseBatchExample,
+        { "502": { description: "All token preflights failed; not charged" } },
+      ),
+      "/v1/base/holder-risk": paid(
+        "base_holder_risk",
+        "Base ERC-20 top-holder, whale & LP concentration risk",
+        "Combines GoPlus token_security, Honeypot.is top-50 holders, DexScreener pool labeling and optional RPC eth_getCode into raw and EOA concentration, HHI, LP lock %, creator/owner share and a SAFE/CAUTION/BLOCK verdict.",
+        config.priceUsd.baseHolderRisk,
+        baseHolderRiskInputSchema,
+        baseHolderRiskOutputSchema,
+        baseHolderRiskExample,
+        { "502": { description: "Both GoPlus and Honeypot.is TopHolders unavailable; not charged" } },
+      ),
+      "/v1/base/simulate-tx": paid(
+        "base_simulate_tx",
+        "Fail-closed Base pre-sign transaction firewall",
+        "Decodes ERC-20 / ERC-721 / Permit2 / Multicall / Base router calldata, screens targets & spenders via GoPlus address_security + approval_security and Sourcify v2, and simulates with eth_simulateV1. Any revert or RPC failure => BLOCK.",
+        config.priceUsd.baseSimulateTx,
+        baseSimulateTxInputSchema,
+        baseSimulateTxOutputSchema,
+        baseSimulateTxExample,
+      ),
+      "/v1/base/build-safe-swap": paid(
+        "base_build_safe_swap",
+        "Preflight-gated, simulated Base swap transaction",
+        "Preflights non-canonical Base tokens (BLOCK -> 422), quotes and builds an unsigned swap via KyberSwap (ParaSwap/Velora fallback), includes an ERC-20 approvalTransaction when allowance is low, and simulates sequentially with eth_simulateV1.",
+        config.priceUsd.baseBuildSafeSwap,
+        baseSwapInputSchema,
+        baseSwapOutputSchema,
+        baseSwapExample,
+        { "422": { description: "Token rejected by preflight (TOKEN_BLOCKED) or simulation reverted (SIMULATION_FAILED); not charged" } },
       ),
     },
   };

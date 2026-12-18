@@ -3,9 +3,10 @@ import type { ToolDef, ToolResult } from "./rpc.js";
 /** Tiny schema-driven validator for the JSON Schemas below (no runtime deps). */
 type Prop =
   | { type: "string"; description?: string; pattern?: string; minLength?: number; maxLength?: number; enum?: string[] }
-  | { type: "number"; description?: string; exclusiveMinimum?: number }
-  | { type: "array"; description?: string; items: Prop; minItems?: number; maxItems?: number };
-interface ObjSchema { type: "object"; properties: Record<string, Prop>; required: string[]; additionalProperties: false }
+  | { type: "number"; description?: string; exclusiveMinimum?: number; minimum?: number; maximum?: number }
+  | { type: "array"; description?: string; items: Prop; minItems?: number; maxItems?: number }
+  | ObjSchema;
+interface ObjSchema { type: "object"; description?: string; properties: Record<string, Prop>; required: string[]; additionalProperties: false }
 
 function checkValue(path: string, v: unknown, p: Prop): string | null {
   if (p.type === "string") {
@@ -19,7 +20,14 @@ function checkValue(path: string, v: unknown, p: Prop): string | null {
   if (p.type === "number") {
     if (typeof v !== "number" || !Number.isFinite(v)) return path + " must be a finite number";
     if (p.exclusiveMinimum !== undefined && !(v > p.exclusiveMinimum)) return path + " must be > " + p.exclusiveMinimum;
+    if (p.minimum !== undefined && !(v >= p.minimum)) return path + " must be >= " + p.minimum;
+    if (p.maximum !== undefined && !(v <= p.maximum)) return path + " must be <= " + p.maximum;
     return null;
+  }
+  if (p.type === "object") {
+    if (!v || typeof v !== "object" || Array.isArray(v)) return path + " must be an object";
+    const err = validateAgainst(p, v as Record<string, unknown>);
+    return err ? path + "." + err : null;
   }
   if (!Array.isArray(v)) return path + " must be an array";
   if (p.minItems !== undefined && v.length < p.minItems) return path + " needs at least " + p.minItems + " item(s)";
@@ -119,6 +127,87 @@ const SPECS: Spec[] = [
         amountUsd: { type: "number", exclusiveMinimum: 0, description: "Optional intended trade size in USD for the price-impact estimate" },
       },
       required: ["address"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "base_batch_preflight_tokens",
+    title: "Batch Base ERC-20 token preflight (up to 10 tokens)",
+    description: "Preflight up to 10 Base (eip155:8453) ERC-20 token addresses in one call (duplicates removed), returning per-token SAFE/CAUTION/BLOCK verdicts plus safeCount/cautionCount/blockCount/errorCount totals. Single-token errors are isolated as verdict ERROR. Costs $0.04 USDC per call via x402 (counts as 1 of the 15 free calls/day).",
+    path: "/v1/base/batch-preflight",
+    schema: {
+      type: "object",
+      properties: {
+        addresses: { type: "array", items: { type: "string", pattern: EVM, description: "Base ERC-20 contract address (0x + 40 hex)" }, minItems: 1, maxItems: 10, description: "1 to 10 Base ERC-20 token addresses" },
+        amountUsd: { type: "number", exclusiveMinimum: 0, description: "Optional trade size in USD (default 100)" },
+        side,
+      },
+      required: ["addresses"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "base_holder_risk",
+    title: "Base ERC-20 top-holder, whale & LP concentration risk",
+    description: "Who really holds a Base (eip155:8453) ERC-20 token: combines GoPlus token_security, Honeypot.is top-50 holders, DexScreener pair labeling and on-chain eth_getCode into raw and EOA concentration (top 1/5/10/20, HHI), whale counts, LP lock %, creator/owner share and a SAFE/CAUTION/BLOCK verdict. Costs $0.025 USDC per call via x402 (15 free/day).",
+    path: "/v1/base/holder-risk",
+    schema: {
+      type: "object",
+      properties: {
+        address: { type: "string", pattern: EVM, description: "Base ERC-20 contract address (0x + 40 hex characters)" },
+      },
+      required: ["address"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "base_simulate_tx",
+    title: "Pre-sign Base transaction firewall (fail-closed)",
+    description: "Call this BEFORE signing any Base (eip155:8453) transaction. Decodes ERC-20 / ERC-721 / Permit2 / Multicall / Base router calldata, screens targets and spenders via GoPlus address_security + approval_security and Sourcify v2, and simulates with eth_simulateV1 to return ETH/token deltas and a SAFE/CAUTION/BLOCK verdict. Any revert or RPC failure returns BLOCK. Costs $0.02 USDC per call via x402 (15 free/day).",
+    path: "/v1/base/simulate-tx",
+    schema: {
+      type: "object",
+      properties: {
+        from: { type: "string", pattern: EVM, description: "Sender Base EVM address (0x + 40 hex)" },
+        to: { type: "string", pattern: EVM, description: "Target contract or recipient address (0x + 40 hex)" },
+        data: { type: "string", pattern: "^0x([0-9a-fA-F]{2})*$", description: "0x-prefixed hex calldata (use 0x for plain ETH transfer)" },
+        value: { type: "string", description: "Optional ETH value in wei (decimal or 0x-hex string)" },
+        approvals: {
+          type: "array",
+          maxItems: 10,
+          items: {
+            type: "object",
+            properties: {
+              token: { type: "string", pattern: EVM, description: "ERC-20 token address" },
+              spender: { type: "string", pattern: EVM, description: "Spender address" },
+            },
+            required: ["token", "spender"],
+            additionalProperties: false,
+          },
+          description: "Optional additional { token, spender } pairs to screen via GoPlus",
+        },
+        maxEthOut: { type: "number", minimum: 0, description: "Optional max ETH outflow allowed before BLOCK" },
+        expectedRecipient: { type: "string", pattern: EVM, description: "Optional expected recipient of swap/transfer output" },
+      },
+      required: ["from", "to", "data"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "base_build_safe_swap",
+    title: "Build a preflight-gated, simulated Base swap",
+    description: "Preflights non-canonical Base ERC-20 tokens (refuses BLOCK tokens), quotes and builds an unsigned swap via KyberSwap (ParaSwap/Velora fallback), builds an ERC-20 approvalTransaction if allowance is low, and simulates sequentially with eth_simulateV1 before returning. Costs $0.015 USDC per call via x402.",
+    path: "/v1/base/build-safe-swap",
+    schema: {
+      type: "object",
+      properties: {
+        sender: { type: "string", pattern: EVM, description: "Sender Base EVM address (0x + 40 hex)" },
+        tokenIn: { type: "string", pattern: EVM, description: "Input ERC-20 address or 0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE for native ETH" },
+        tokenOut: { type: "string", pattern: EVM, description: "Output ERC-20 address or 0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE for native ETH" },
+        amount: { type: "string", pattern: "^[1-9][0-9]{0,38}$", description: "Input amount in smallest base units (wei / token decimals)" },
+        slippageBps: { type: "number", minimum: 1, maximum: 5000, description: "Max slippage in basis points (default 50 = 0.5%)" },
+      },
+      required: ["sender", "tokenIn", "tokenOut", "amount"],
       additionalProperties: false,
     },
   },

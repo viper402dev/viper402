@@ -25,6 +25,10 @@ import { runBatchPreflight } from "./services/batchPreflight.js";
 import { HolderRiskInputError, runHolderRisk } from "./services/holderRisk.js";
 import { runSimulateTx, SimulateTxInputError } from "./services/simulateTx.js";
 import { BasePreflightInputError, runBasePreflight } from "./services/basePreflight.js";
+import { runBaseBatchPreflight } from "./services/baseBatchPreflight.js";
+import { BaseHolderRiskInputError, runBaseHolderRisk } from "./services/baseHolderRisk.js";
+import { BaseSimulateTxInputError, runBaseSimulateTx } from "./services/baseSimulateTx.js";
+import { buildBaseSafeSwap } from "./services/baseSwapBuilder.js";
 import { buildSafeSwap, SwapBlockedError } from "./services/swapBuilder.js";
 import { UpstreamError } from "./services/upstream.js";
 import { buildTools } from "../mcp-server/src/tools.js";
@@ -69,7 +73,7 @@ function toolError(e: unknown): ToolResult {
     return textResult({ error: "INVALID_REQUEST", issues: e.issues.map((i) => ({ path: i.path.join("."), message: i.message })) }, true);
   }
   if (e instanceof SwapBlockedError) return textResult({ status: e.status, ...e.body }, true);
-  if (e instanceof SimulateTxInputError || e instanceof BasePreflightInputError || e instanceof HolderRiskInputError) {
+  if (e instanceof SimulateTxInputError || e instanceof BasePreflightInputError || e instanceof BaseHolderRiskInputError || e instanceof BaseSimulateTxInputError || e instanceof HolderRiskInputError) {
     return textResult({ error: e.code, message: e.message }, true);
   }
   if (e instanceof UpstreamError) {
@@ -89,6 +93,10 @@ function runnerFor(cfg: Config, path: string): (args: Record<string, unknown>) =
     case "/v1/simulate-tx": return (a) => runSimulateTx(cfg, a as never);
     case "/v1/build-safe-swap": return (a) => buildSafeSwap(cfg, a as never);
     case "/v1/base/preflight": return (a) => runBasePreflight(cfg, a);
+    case "/v1/base/batch-preflight": return (a) => runBaseBatchPreflight(cfg, a);
+    case "/v1/base/holder-risk": return (a) => runBaseHolderRisk(cfg, a);
+    case "/v1/base/simulate-tx": return (a) => runBaseSimulateTx(cfg, a);
+    case "/v1/base/build-safe-swap": return (a) => buildBaseSafeSwap(cfg, a);
     default: throw new Error("No runner for " + path);
   }
 }
@@ -119,6 +127,10 @@ const TOOL_PATHS: Record<string, string> = {
   simulate_tx: "/v1/simulate-tx",
   build_safe_swap: "/v1/build-safe-swap",
   base_preflight_token: "/v1/base/preflight",
+  base_batch_preflight_tokens: "/v1/base/batch-preflight",
+  base_holder_risk: "/v1/base/holder-risk",
+  base_simulate_tx: "/v1/base/simulate-tx",
+  base_build_safe_swap: "/v1/base/build-safe-swap",
 };
 
 function paymentInstructions(cfg: Config, path: string): string {

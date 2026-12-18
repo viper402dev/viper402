@@ -106,7 +106,7 @@ export interface Config {
   swapTimeoutMs: number;
   /** Optional GoPlus credentials; secret, never serialize. */
   goplus?: { appKey: string; appSecret: string };
-  priceUsd: { preflight: string; buildSafeSwap: string; batchPreflight: string; holderRisk: string; simulateTx: string; basePreflight: string };
+  priceUsd: { preflight: string; buildSafeSwap: string; batchPreflight: string; holderRisk: string; simulateTx: string; basePreflight: string; baseBatchPreflight: string; baseHolderRisk: string; baseSimulateTx: string; baseBuildSafeSwap: string };
 }
 
 const memo = new WeakMap<object, Config>();
@@ -162,7 +162,7 @@ export function loadConfig(env: Env, requestUrl?: string): Config {
     preflightBudgetMs: int(env.PREFLIGHT_BUDGET_MS, 900),
     swapTimeoutMs: int(env.SWAP_TIMEOUT_MS, 4000),
     goplus: env.GOPLUS_APP_KEY?.trim() && env.GOPLUS_APP_SECRET?.trim() ? { appKey: env.GOPLUS_APP_KEY.trim(), appSecret: env.GOPLUS_APP_SECRET.trim() } : undefined,
-    priceUsd: { preflight: "$0.01", buildSafeSwap: "$0.015", batchPreflight: "$0.04", holderRisk: "$0.025", simulateTx: "$0.02", basePreflight: "$0.01" },
+    priceUsd: { preflight: "$0.01", buildSafeSwap: "$0.015", batchPreflight: "$0.04", holderRisk: "$0.025", simulateTx: "$0.02", basePreflight: "$0.01", baseBatchPreflight: "$0.04", baseHolderRisk: "$0.025", baseSimulateTx: "$0.02", baseBuildSafeSwap: "$0.015" },
   };
   if (env.PUBLIC_BASE_URL) memo.set(env, cfg); // only memoize when base URL doesn't depend on the request
   return cfg;

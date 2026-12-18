@@ -25,7 +25,7 @@ Prefer not to run anything locally? Connect directly to the hosted Streamable HT
 - **https://api.viper402.dev/mcp**
 - **https://viper402.dev/mcp** (same server, proxied from the website)
 
-It exposes the same six tools listed below.
+It exposes the same ten tools listed below (5 Solana + 5 Base).
 
 **Remote config** (Claude Code, Cursor, and other clients that support remote MCP servers)
 
@@ -110,6 +110,10 @@ VIPER402_API_URL = "https://api.viper402.dev"
 | `simulate_tx` | $0.02 USDC | Fail-closed pre-sign transaction firewall (`POST /v1/simulate-tx`). Send the base64 unsigned transaction (optional `signer`, `expectedProgramIds`, `maxSolOut`); returns drainer / takeover instruction flags (System Assign, SPL SetAuthority, delegate approvals, foreign CloseAccount), labeled programs, mainnet-simulated signer SOL & token deltas and a SAFE / CAUTION / BLOCK verdict. Any simulation error => BLOCK. Never sign BLOCK. |
 | `build_safe_swap` | $0.015 USDC | Runs the safety gate (refuses BLOCK tokens), builds a Jupiter swap with computed slippage and priority fee, simulates it, and returns an **unsigned** base64 transaction. It never signs or sends swaps. |
 | `base_preflight_token` | $0.01 USDC | **Base (eip155:8453) ERC-20** pre-trade safety (`POST /v1/base/preflight`). Send `{ address: "0x...", amountUsd? }`; returns a SAFE / CAUTION / BLOCK verdict and risk score from GoPlus contract permissions (honeypot, buy/sell tax, proxy, mintable, blacklist, pausable, owner balance control), Honeypot.is live buy/sell simulation and DexScreener Base liquidity, plus holder concentration and a price-impact / slippage hint. Paid in Solana USDC by this server (the API also accepts Base USDC). Never buy BLOCK. |
+| `base_batch_preflight_tokens` | $0.04 USDC | Batch Base ERC-20 preflight for 1-10 addresses in one call (`POST /v1/base/batch-preflight`). Returns per-token verdicts plus `safeCount` / `cautionCount` / `blockCount` / `errorCount`. |
+| `base_holder_risk` | $0.025 USDC | Base ERC-20 top-holder, whale & LP concentration (`POST /v1/base/holder-risk`). Combines GoPlus, Honeypot.is top-50 holders, DexScreener pool labeling and `eth_getCode` into raw & EOA concentration, HHI, LP lock %, creator/owner share and SAFE/CAUTION/BLOCK verdict. |
+| `base_simulate_tx` | $0.02 USDC | Fail-closed Base pre-sign transaction firewall (`POST /v1/base/simulate-tx`). Decodes ERC-20 / ERC-721 / Permit2 / Multicall / router calldata, screens target & spenders via GoPlus + Sourcify v2, and simulates with `eth_simulateV1`. Any revert/failure => BLOCK. |
+| `base_build_safe_swap` | $0.015 USDC | Preflight-gated Base swap builder (`POST /v1/base/build-safe-swap`). Preflights non-canonical tokens, quotes/builds via KyberSwap (ParaSwap fallback), adds ERC-20 `approvalTransaction` if allowance is low, and simulates sequentially with `eth_simulateV1`. |
 
 ## Environment variables
 

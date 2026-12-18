@@ -68,6 +68,10 @@ const swap = await viper.buildSafeSwap({
 | `simulateTx(txBase64 \| { transaction, signer?, expectedProgramIds?, maxSolOut? })` | `POST /v1/simulate-tx` | $0.02 USDC |
 | `buildSafeSwap({ userPublicKey, inputMint, outputMint, amountLamports, slippageBps?, maxRiskScore?, idempotencyKey? })` | `POST /v1/build-safe-swap` | $0.015 USDC |
 | `basePreflight(address \| { address, amountUsd? })` (Base ERC-20) | `POST /v1/base/preflight` | $0.01 USDC |
+| `baseBatchPreflight(addresses \| { addresses, amountUsd?, side? })` (1-10 Base tokens) | `POST /v1/base/batch-preflight` | $0.04 USDC |
+| `baseHolderRisk(address \| { address })` (Base ERC-20) | `POST /v1/base/holder-risk` | $0.025 USDC |
+| `baseSimulateTx({ from, to, data, value?, approvals?, maxEthOut?, expectedRecipient? })` (Base) | `POST /v1/base/simulate-tx` | $0.02 USDC |
+| `baseBuildSafeSwap({ sender, tokenIn, tokenOut, amount, slippageBps? })` (Base) | `POST /v1/base/build-safe-swap` | $0.015 USDC |
 | `health()` | `GET /health` | free |
 
 ### Options
@@ -92,7 +96,7 @@ new Viper402Client({
 
 ### Solana Agent Kit / Vercel AI SDK / LangChain
 
-`createViper402Tools(client)` returns `{ name, description, parameters (JSON Schema), execute }` for `viper402_preflight`, `viper402_batch_preflight`, `viper402_holder_risk`, `viper402_simulate_tx`, `viper402_build_safe_swap` and `viper402_base_preflight_token` (Base ERC-20). The ElizaOS plugin adds `VIPER402_BASE_PREFLIGHT`, triggered by any 0x address in the message.
+`createViper402Tools(client)` returns `{ name, description, parameters (JSON Schema), execute }` for `viper402_preflight`, `viper402_batch_preflight`, `viper402_holder_risk`, `viper402_simulate_tx`, `viper402_build_safe_swap`, `viper402_base_preflight_token`, `viper402_base_batch_preflight_tokens`, `viper402_base_holder_risk`, `viper402_base_simulate_tx` and `viper402_base_build_safe_swap` (10 tools total: 5 Solana + 5 Base). The ElizaOS plugin adds `VIPER402_BASE_PREFLIGHT`, triggered by any 0x address in the message.
 
 ```ts
 import { Viper402Client } from "viper402-sdk";

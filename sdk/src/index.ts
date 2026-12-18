@@ -250,6 +250,124 @@ function assertMint(v: string, field: string): void {
   if (typeof v !== "string" || !BASE58.test(v.trim())) throw new TypeError(field + " must be a base58 Solana address");
 }
 
+
+export interface BaseBatchPreflightParams {
+  addresses: string[];
+  amountUsd?: number;
+  side?: "buy" | "sell";
+}
+
+export interface BaseBatchPreflightError {
+  address: string;
+  verdict: "ERROR";
+  error: string;
+  message: string;
+}
+
+export type BaseBatchItem = BasePreflightResult | BaseBatchPreflightError;
+
+export interface BaseBatchPreflightResult {
+  chain: "base";
+  count: number;
+  safeCount: number;
+  cautionCount: number;
+  blockCount: number;
+  errorCount: number;
+  amountUsd: number;
+  side: "buy" | "sell";
+  results: BaseBatchItem[];
+  latencyMs: number;
+}
+
+export interface BaseHolderRiskParams {
+  address: string;
+}
+
+export interface BaseHolderRiskResult {
+  chain: "base";
+  address: string;
+  name: string | null;
+  symbol: string | null;
+  verdict: Verdict;
+  riskScore: number;
+  flags: string[];
+  totalSupply: string | null;
+  holderCount: number | null;
+  concentration: {
+    top1Pct: number; top5Pct: number; top10Pct: number; top20Pct: number;
+    eoaTop1Pct: number; eoaTop5Pct: number; eoaTop10Pct: number; eoaTop20Pct: number;
+    hhi: number; eoaHhi: number;
+  };
+  whales: { over1Pct: number; over5Pct: number; over10Pct: number; eoaOver1Pct: number; eoaOver5Pct: number; eoaOver10Pct: number };
+  lp: { holderCount: number | null; totalLpPct: number | null; lockedLpPct: number | null; largestUnlockedLpPct: number | null; topLpHolders: unknown[] };
+  creatorPct: number | null;
+  ownerPct: number | null;
+  burnPct: number;
+  holders: unknown[];
+  sources: Record<string, string>;
+  cached: boolean;
+  latencyMs: number;
+}
+
+export interface BaseSimulateTxParams {
+  from: string;
+  to: string;
+  data: string;
+  value?: string;
+  approvals?: { token: string; spender: string }[];
+  maxEthOut?: number;
+  expectedRecipient?: string;
+}
+
+export interface BaseSimulateTxResult {
+  chain: "base";
+  verdict: Verdict;
+  riskScore: number;
+  flags: string[];
+  from: string;
+  to: string;
+  toLabel: string | null;
+  toVerified: boolean | null;
+  decodedCalls: unknown[];
+  approvals: unknown[];
+  ethDeltaWei: string;
+  ethDelta: number;
+  tokenDeltas: { token: string; deltaRaw: string }[];
+  simulation: { success: boolean; gasUsed: string; revertReason: string | null; logsCount: number };
+  sources: Record<string, string>;
+  latencyMs: number;
+}
+
+export interface BaseUnsignedTx {
+  chainId: 8453;
+  from: string;
+  to: string;
+  data: string;
+  value: string;
+  gas: string;
+}
+
+export interface BaseBuildSafeSwapParams {
+  sender: string;
+  tokenIn: string;
+  tokenOut: string;
+  amount: string;
+  slippageBps?: number;
+}
+
+export interface BaseBuildSafeSwapResult {
+  chain: "base";
+  verdict: "SAFE" | "CAUTION";
+  swapTransaction: BaseUnsignedTx;
+  approvalTransaction?: BaseUnsignedTx;
+  needsApproval: boolean;
+  slippageBps: number;
+  quote: { inAmount: string; outAmount: string; minOut: string; priceImpactPct: number | null; routeLabels: string[]; aggregator: "kyberswap" | "paraswap" };
+  simulation: { success: true; gasUsed: string; tokenDeltas: { token: string; deltaRaw: string }[] };
+  preflight: BasePreflightResult[];
+  latencyMs: number;
+}
+
 export class Viper402Client {
   readonly baseUrl: string;
   readonly freeTier: boolean;
@@ -342,6 +460,57 @@ export class Viper402Client {
     if (!EVM_ADDRESS.test(address)) throw new TypeError("address must be a 0x-prefixed 40-hex-character Base (EVM) contract address");
     if (p.amountUsd !== undefined && !(typeof p.amountUsd === "number" && Number.isFinite(p.amountUsd) && p.amountUsd > 0)) throw new RangeError("amountUsd must be a positive number");
     return this.post<BasePreflightResult>("/v1/base/preflight", { address, amountUsd: p.amountUsd });
+  }
+
+  /** Batch Base ERC-20 preflight for 1 to 10 addresses ($0.04 USDC, or free tier). */
+  baseBatchPreflight(params: string[] | BaseBatchPreflightParams): Promise<BaseBatchPreflightResult> {
+    const p: BaseBatchPreflightParams = Array.isArray(params) ? { addresses: params } : params;
+    if (!Array.isArray(p?.addresses) || p.addresses.length < 1 || p.addresses.length > 10) {
+      throw new RangeError("addresses must be an array of 1 to 10 Base EVM addresses");
+    }
+    const addresses = p.addresses.map((a) => {
+      const s = typeof a === "string" ? a.trim() : "";
+      if (!EVM_ADDRESS.test(s)) throw new TypeError("each address must be a 0x-prefixed 40-hex Base EVM address");
+      return s;
+    });
+    return this.post<BaseBatchPreflightResult>("/v1/base/batch-preflight", { addresses, amountUsd: p.amountUsd, side: p.side });
+  }
+
+  /** Base ERC-20 top-holder, whale & LP concentration risk ($0.025 USDC, or free tier). */
+  baseHolderRisk(params: string | BaseHolderRiskParams): Promise<BaseHolderRiskResult> {
+    const address = (typeof params === "string" ? params : params?.address ?? "").trim();
+    if (!EVM_ADDRESS.test(address)) throw new TypeError("address must be a 0x-prefixed 40-hex Base EVM address");
+    return this.post<BaseHolderRiskResult>("/v1/base/holder-risk", { address });
+  }
+
+  /** Fail-closed Base pre-sign transaction firewall ($0.02 USDC, or free tier). */
+  baseSimulateTx(params: BaseSimulateTxParams): Promise<BaseSimulateTxResult> {
+    if (!EVM_ADDRESS.test((params?.from ?? "").trim())) throw new TypeError("from must be a 0x-prefixed 40-hex Base EVM address");
+    if (!EVM_ADDRESS.test((params?.to ?? "").trim())) throw new TypeError("to must be a 0x-prefixed 40-hex Base EVM address");
+    return this.post<BaseSimulateTxResult>("/v1/base/simulate-tx", {
+      from: params.from.trim(),
+      to: params.to.trim(),
+      data: params.data,
+      value: params.value,
+      approvals: params.approvals,
+      maxEthOut: params.maxEthOut,
+      expectedRecipient: params.expectedRecipient,
+    });
+  }
+
+  /** Preflight-gated, simulated Base swap builder ($0.015 USDC, or free tier). */
+  baseBuildSafeSwap(params: BaseBuildSafeSwapParams, opts?: { idempotencyKey?: string }): Promise<BaseBuildSafeSwapResult> {
+    if (!EVM_ADDRESS.test((params?.sender ?? "").trim())) throw new TypeError("sender must be a 0x-prefixed 40-hex Base EVM address");
+    if (!EVM_ADDRESS.test((params?.tokenIn ?? "").trim())) throw new TypeError("tokenIn must be a 0x-prefixed 40-hex Base EVM address");
+    if (!EVM_ADDRESS.test((params?.tokenOut ?? "").trim())) throw new TypeError("tokenOut must be a 0x-prefixed 40-hex Base EVM address");
+    const headers = opts?.idempotencyKey ? { "idempotency-key": opts.idempotencyKey } : undefined;
+    return this.post<BaseBuildSafeSwapResult>("/v1/base/build-safe-swap", {
+      sender: params.sender.trim(),
+      tokenIn: params.tokenIn.trim(),
+      tokenOut: params.tokenOut.trim(),
+      amount: params.amount,
+      slippageBps: params.slippageBps,
+    }, headers);
   }
 
   /** Free health check. */

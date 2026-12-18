@@ -1,4 +1,4 @@
-import type { Viper402Client, BuildSafeSwapParams, BatchPreflightParams, PreflightParams, SimulateTxParams, BasePreflightParams } from "./index.js";
+import type { Viper402Client, BuildSafeSwapParams, BatchPreflightParams, PreflightParams, SimulateTxParams, BasePreflightParams, BaseBatchPreflightParams, BaseHolderRiskParams, BaseSimulateTxParams, BaseBuildSafeSwapParams } from "./index.js";
 
 export type JsonSchema = Record<string, unknown>;
 
@@ -86,5 +86,67 @@ export function createViper402Tools(client: Viper402Client): Viper402Tool[] {
     },
     execute: (args) => client.basePreflight(args),
   };
-  return [preflight, batch, holders, simulate, swap, basePreflight];
+  const evm = { type: "string", pattern: "^0x[0-9a-fA-F]{40}$" };
+  const baseBatch: Viper402Tool<BaseBatchPreflightParams> = {
+    name: "viper402_base_batch_preflight_tokens",
+    description: "Pre-trade safety check for 1 to 10 Base (eip155:8453) ERC-20 token addresses in one call. Returns per-token SAFE / CAUTION / BLOCK verdicts plus summary counts.",
+    parameters: {
+      type: "object",
+      properties: {
+        addresses: { type: "array", items: { ...evm, description: "Base ERC-20 contract address" }, minItems: 1, maxItems: 10 },
+        amountUsd: { type: "number", exclusiveMinimum: 0 },
+        side: { type: "string", enum: ["buy", "sell"] },
+      },
+      required: ["addresses"],
+      additionalProperties: false,
+    },
+    execute: (args) => client.baseBatchPreflight(args),
+  };
+  const baseHolders: Viper402Tool<BaseHolderRiskParams> = {
+    name: "viper402_base_holder_risk",
+    description: "Base (eip155:8453) ERC-20 top-holder, whale & LP concentration risk: raw and EOA top1/5/10/20 concentration, HHI, LP lock %, creator/owner share and SAFE / CAUTION / BLOCK verdict.",
+    parameters: {
+      type: "object",
+      properties: { address: { ...evm, description: "Base ERC-20 contract address" } },
+      required: ["address"],
+      additionalProperties: false,
+    },
+    execute: (args) => client.baseHolderRisk(args),
+  };
+  const baseSimulate: Viper402Tool<BaseSimulateTxParams> = {
+    name: "viper402_base_simulate_tx",
+    description: "Fail-closed Base (eip155:8453) pre-sign transaction firewall: decodes ERC-20 / ERC-721 / Permit2 / Multicall / router calldata, screens targets & spenders via GoPlus + Sourcify v2, and simulates with eth_simulateV1.",
+    parameters: {
+      type: "object",
+      properties: {
+        from: { ...evm, description: "Sender Base EVM address" },
+        to: { ...evm, description: "Target contract or recipient address" },
+        data: { type: "string", pattern: "^0x([0-9a-fA-F]{2})*$", description: "0x-prefixed hex calldata" },
+        value: { type: "string", description: "Optional ETH value in wei (decimal or 0x-hex)" },
+        maxEthOut: { type: "number", minimum: 0 },
+        expectedRecipient: { ...evm },
+      },
+      required: ["from", "to", "data"],
+      additionalProperties: false,
+    },
+    execute: (args) => client.baseSimulateTx(args),
+  };
+  const baseSwap: Viper402Tool<BaseBuildSafeSwapParams> = {
+    name: "viper402_base_build_safe_swap",
+    description: "Preflight-gated Base (eip155:8453) swap builder: preflights non-canonical tokens, quotes & builds via KyberSwap (ParaSwap fallback), adds ERC-20 approvalTransaction if needed, and simulates via eth_simulateV1.",
+    parameters: {
+      type: "object",
+      properties: {
+        sender: { ...evm, description: "Sender Base EVM address" },
+        tokenIn: { ...evm, description: "Input ERC-20 or 0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE for native ETH" },
+        tokenOut: { ...evm, description: "Output ERC-20 or 0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE for native ETH" },
+        amount: { type: "string", pattern: "^[1-9][0-9]{0,38}$", description: "Input amount in smallest base units" },
+        slippageBps: { type: "integer", minimum: 1, maximum: 5000 },
+      },
+      required: ["sender", "tokenIn", "tokenOut", "amount"],
+      additionalProperties: false,
+    },
+    execute: (args) => client.baseBuildSafeSwap(args),
+  };
+  return [preflight, batch, holders, simulate, swap, basePreflight, baseBatch, baseHolders, baseSimulate, baseSwap];
 }
