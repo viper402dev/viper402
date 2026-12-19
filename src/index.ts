@@ -140,6 +140,8 @@ app.get("/.well-known/x402", (c) => c.json(discoveryDocument(c.get("cfg"))));
 // tools/call uses the IP-based free tier inside the handler (see src/mcpHttp.ts).
 app.all("/mcp", (c) => handleMcp(c));
 app.get("/.well-known/mcp.json", (c) => c.json(mcpDiscoveryDocument(c.get("cfg"))));
+// x402-list.com ownership verification token for the pending listing update (public, one-time; expires 72h after issue).
+app.get("/.well-known/x402list.txt", (c) => c.text("x402list-verify-6TFSeFJgqvUm8HjnRX3bXSoSW6jUEaVy-HwwfCP2AqU\n"));
 app.get("/openapi.json", (c) => c.json(openApiDocument(c.get("cfg"))));
 // Browsers and directory scanners request /favicon.ico on the API host; point them at the site icon.
 app.get("/favicon.ico", (c) => c.redirect("https://viper402.dev/favicon-192x192.png", 302));
@@ -164,10 +166,11 @@ function getPaywall(cfg: Config): MiddlewareHandler | null {
   // Base USDC (eip155:8453): the EVM exact scheme fills asset (Base USDC) and extra { name: "USD Coin", version: "2" }.
   if (cfg.basePayTo) resourceServer.register(BASE_MAINNET, new ExactEvmScheme());
   resourceServer.registerExtension(bazaarResourceServerExtension);
-  // Solana stays the first accepts entry so existing Solana-only x402 clients keep working unchanged.
+  // Base USDC is the first accepts entry when BASE_PAY_TO is set (some directories, e.g. PayAPI Market, require
+  // the Base accept first); Solana USDC follows. Clients pick the entry matching their supported network.
   const accept = (price: string) => [
-    { scheme: "exact", price, network: cfg.network, payTo: cfg.payTo, maxTimeoutSeconds: 60 },
     ...(cfg.basePayTo ? [{ scheme: "exact", price, network: BASE_MAINNET, payTo: cfg.basePayTo, maxTimeoutSeconds: 60 }] : []),
+    { scheme: "exact", price, network: cfg.network, payTo: cfg.payTo, maxTimeoutSeconds: 60 },
   ];
   const mw = paymentMiddleware(
     {

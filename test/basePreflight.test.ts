@@ -426,17 +426,17 @@ test("base preflight: optional GOPLUS_APP_KEY / GOPLUS_APP_SECRET => signed toke
 });
 
 // ---------- x402 ----------
-test("x402: unpaid POST /v1/base/preflight => 402 with Solana USDC + Base USDC at 10000", { skip: process.env.SKIP_NETWORK_TESTS === "1" }, async () => {
+test("x402: unpaid POST /v1/base/preflight => 402 with Base USDC first + Solana USDC at 10000", { skip: process.env.SKIP_NETWORK_TESTS === "1" }, async () => {
   const r = await post({ address: TOKEN }, {});
   assert.equal(r.status, 402);
   const pr = JSON.parse(atob(r.headers.get("PAYMENT-REQUIRED")!)) as { x402Version: number; accepts: { network: string; payTo: string; amount: string; asset: string }[] };
   assert.equal(pr.x402Version, 2);
   assert.equal(pr.accepts.length, 2);
   assert.deepEqual(pr.accepts.map((a) => [a.network, a.payTo, a.amount]), [
-    ["solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp", SOL_PAY_TO, "10000"],
     ["eip155:8453", BASE_PAY_TO, "10000"],
+    ["solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp", SOL_PAY_TO, "10000"],
   ]);
-  assert.equal(pr.accepts[1].asset.toLowerCase(), USDC.toLowerCase());
+  assert.equal(pr.accepts[0].asset.toLowerCase(), USDC.toLowerCase());
 });
 
 test("discovery: 10 paid endpoints across /health, /.well-known/x402 and /openapi.json; version 1.5.0", async () => {

@@ -47,14 +47,16 @@ test("config: BASE_PAY_TO is checksummed; invalid BASE_PAY_TO is rejected", () =
   assert.throws(() => loadConfig({ BASE_PAY_TO: "0x1234" } as never), /BASE_PAY_TO/);
 });
 
-test("x402 dual-rail: all 5 endpoints advertise Solana USDC + Base USDC with exact amounts", { skip: process.env.SKIP_NETWORK_TESTS === "1" }, async () => {
+test("x402 dual-rail: endpoints advertise Base USDC first + Solana USDC second with exact amounts", { skip: process.env.SKIP_NETWORK_TESTS === "1" }, async () => {
   for (const [path, amount, body] of ROUTES) {
     const r = await post(path, body);
     assert.equal(r.status, 402, path);
     const pr = decodePR(r);
     assert.equal(pr.x402Version, 2, path);
     assert.equal(pr.accepts.length, 2, path + " accepts has 2 entries");
-    const [sol, base] = pr.accepts;
+    const [base, sol] = pr.accepts;
+    assert.equal(pr.accepts[0].network, BASE_NET, path + " Base accept first");
+    assert.equal(pr.accepts[1].network, SOL_NET, path + " Solana accept second");
     assert.equal(sol.network, SOL_NET, path);
     assert.equal(sol.payTo, SOL_PAY_TO, path);
     assert.equal(sol.asset, SOL_USDC, path);
