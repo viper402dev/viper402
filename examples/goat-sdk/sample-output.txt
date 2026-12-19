@@ -1,0 +1,88 @@
+
+> viper402-goat-sdk-example@0.1.0 start
+> tsc -p tsconfig.build.json && node dist/index.js
+
+GOAT ready on {"type":"evm","id":8453,"nativeCurrency":{"name":"Ether","symbol":"ETH","decimals":18}} and {"type":"solana","nativeCurrency":{"name":"Solana","symbol":"SOL","decimals":9}}
+Registered Viper402 tools (10 on the Base wallet, 10 on the Solana wallet):
+  viper402_preflight                      POST /v1/preflight
+  viper402_batch_preflight                POST /v1/batch-preflight
+  viper402_holder_risk                    POST /v1/holder-risk
+  viper402_simulate_tx                    POST /v1/simulate-tx
+  viper402_build_safe_swap                POST /v1/build-safe-swap
+  viper402_base_preflight_token           POST /v1/base/preflight
+  viper402_base_batch_preflight_tokens    POST /v1/base/batch-preflight
+  viper402_base_holder_risk               POST /v1/base/holder-risk
+  viper402_base_simulate_tx               POST /v1/base/simulate-tx
+  viper402_base_build_safe_swap           POST /v1/base/build-safe-swap
+
+########## Solana ##########
+
+=== Agent wants to buy AR7pbWyfRg22TDKrmzLkuDUxLk5HMSfJEZdc2vXGUP3Q on Solana ===
+Agent -> calls viper402_preflight({"mint":"AR7pbWyfRg22TDKrmzLkuDUxLk5HMSfJEZdc2vXGUP3Q","amountSol":1})
+Viper402 -> verdict CAUTION, risk score 30 flags [MINT_AUDIT_UNAVAILABLE, BUNDLE_SCAN_UNAVAILABLE, HOLDER_SCAN_UNAVAILABLE]
+Agent -> HELD: CAUTION needs confirmation (re-run with --allow-caution)
+
+=== Agent screens a Solana watchlist ===
+Agent -> calls viper402_batch_preflight({"mints":["AR7pbWyfRg22TDKrmzLkuDUxLk5HMSfJEZdc2vXGUP3Q","EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"]})
+Viper402 -> AR7pbW...=CAUTION, EPjFWd...=CAUTION (safe 0, caution 2, block 0)
+
+=== Agent checks holder concentration before sizing in ===
+Agent -> calls viper402_holder_risk({"mint":"AR7pbWyfRg22TDKrmzLkuDUxLk5HMSfJEZdc2vXGUP3Q"})
+Viper402 -> check failed: Viper402 POST /v1/holder-risk failed (HTTP 502): rpc:getTokenLargestAccounts: HTTP 429 {"jsonrpc":"2.0","error":{"code":-32005,"message":"Rate limit exceeded. To obtain higher limits, please request a personal token or a dedicated node: https://www.allnodes.com/publicnode"},"id":23}
+
+=== Agent asks Viper402 to build a safety-gated Jupiter swap (0.1 SOL -> USDC) ===
+Agent -> calls viper402_build_safe_swap({"userPublicKey":"9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM","inputMint":"So11111111111111111111111111111111111111112","outputMint":"EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v","amountLamports":"100000000"})
+Viper402 -> unsigned swap tx returned (1084 base64 chars), verdict SAFE
+
+=== Agent runs the pre-sign firewall before signing ===
+Agent -> calls viper402_simulate_tx({"transaction":"AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAQAGD36MCIdgv94d3c8ywX8gm4JC7lKq8TH6zYjQ6ixtCwbyGp9CJxFWcxsKXEO+uaVInYxFUfV6/ebItag58M8uWiM4AciRc/6MiXjQIWCX5+3q02bOsSR457gFdL/3Lh+okD23WlYbqpa0+YWZyJHXFuu3ghb5vWc1zPY3lpthsJywZ0EED+QHqrBQRqB+cbMfYZjXZcTe9r+CfdbguirL8P5tD9983z0ozNLWagqvfEP55ouMUsP3dS7v/p8IKGhFb5yDNM4/qgza4C75zdB7MtpB3eYBKeBfrCluWy1hZoW90+qM9aysqM0FIHUSF1xDzvVKXdme3iCha1UlNzjzl9z+9MtHGx90zp97+xxOPyP35OSYooPkHusGosScO8kl8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAwZGb+UhFzL/7K26csOb57yM5bvF9xJrLEObOkAAAAAEedVb8jHAbu50xW7OaBUH/bGy3qP0jlECsc2iVrwTjwbd9uHXZaGT2cvhRs7reawctIXtX1s3kTqM9YV+/wCpUT4sXbpCw72DMNq9g07pl+VQNYn6AFX14JDk5y7MAxK0P/on9df2SnTAmx8pWHneSwmrNt/J3VFLMhqns4zl6FJ7jNItXNYULFSFPyiNz/BbmaQSQptETyZnKju8/OOfBgoABQLaqwEACgAJA6NkAQAAAAAACQIABQwCAAAAAOH1BQAAAAAMAQUBEQssDA0ABQQDBxwfCwsOCx4NHREEAhIPEwwGEAEICyENIB8UGBsVFxoWGQIDDAwtwSCbM0HWnIEDAgAAABpkAAGhAQEAAABkAQIA4fUFAAAAALCtWgAAAAAAMgAADAMFAAABCQJuW6YSdaLD8EaFZ+4DV/edOefuw2FVoFHsGG68nPuNDQW01LOy0wUL24/cte8Fh8GdlucLjqoIa7fOL57VqX88MAfnEoXWBNgy7vcvCJacm52Un56XAZo=","signer":"9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"})
+Viper402 -> check failed: Viper402 POST /v1/simulate-tx failed (HTTP 502): rpc:getMultipleAccounts: HTTP 429 {"jsonrpc":"2.0","error":{"code":-32005,"message":"Rate limit exceeded. To obtain higher limits, please request a personal token or a dedicated node: https://www.allnodes.com/publicnode"},"id":24}
+
+=== Agent passes a malformed mint (rejected before any API call) ===
+Agent -> calls viper402_preflight({"mint":"notamint"})
+Viper402 -> check failed: must match: Base58 Solana SPL or Token-2022 mint address
+Agent -> REFUSED: agent will not buy (ERROR)
+
+########## Base ##########
+
+=== Agent wants to buy BRETT (0x532f27101965dd16442E59d40670FaF5eBB142E4) on Base ===
+Agent -> calls viper402_base_preflight_token({"address":"0x532f27101965dd16442E59d40670FaF5eBB142E4","amountUsd":100})
+Viper402 -> BRETT: verdict SAFE, risk score 0 flags [], honeypot false, sell tax 0%
+Agent -> WOULD SWAP: SAFE passed the safety gate (simulated only, nothing signed)
+
+=== Agent wants to buy VIRTUAL (0x0b3e328455c4059EEb9e3f84b5543F74E24e7E1b) on Base ===
+Agent -> calls viper402_base_preflight_token({"address":"0x0b3e328455c4059EEb9e3f84b5543F74E24e7E1b","amountUsd":100})
+Viper402 -> VIRTUAL: verdict BLOCK, risk score 100 flags [OWNER_CAN_CHANGE_BALANCE, MINTABLE, HIDDEN_OWNER], honeypot false, sell tax 0%
+Agent -> REFUSED: agent will not buy (BLOCK)
+
+=== Agent screens a Base watchlist ===
+Agent -> calls viper402_base_batch_preflight_tokens({"addresses":["0x532f27101965dd16442E59d40670FaF5eBB142E4","0x940181a94A35A4569E4529A3CDfB74e38FD98631","0x0b3e328455c4059EEb9e3f84b5543F74E24e7E1b"]})
+Viper402 -> BRETT=SAFE, AERO=CAUTION, VIRTUAL=BLOCK (safe 1, caution 1, block 1)
+
+=== Agent checks Base holder concentration before sizing in ===
+Agent -> calls viper402_base_holder_risk({"address":"0x532f27101965dd16442E59d40670FaF5eBB142E4"})
+Viper402 -> BRETT: verdict CAUTION, risk score 58 flags [TOP1_EOA_CONCENTRATED, EOA_TOP10_ELEVATED, UNLOCKED_LP_RUG_RISK]
+
+=== Agent asks Viper402 to build a safety-gated KyberSwap swap (0.01 ETH -> USDC) ===
+Agent -> calls viper402_base_build_safe_swap({"sender":"0x000000000000000000000000000000000000dEaD","tokenIn":"0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE","tokenOut":"0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913","amount":"10000000000000000"})
+Viper402 -> unsigned swap tx returned (to 0x6a000f20005980200259b80c5102003040001068), verdict SAFE
+
+=== Agent runs the Base pre-sign firewall before signing ===
+Agent -> calls viper402_base_simulate_tx({"from":"0x000000000000000000000000000000000000dEaD","to":"0x6a000f20005980200259b80c5102003040001068","data":"0xe3ead59e000000000000000000000000006d0e0d006109f0020f3050000a713780b7b000000000000000000000000000eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee000000000000000000000000833589fcd6edb6e08f4c7c32d4f71b54bda02913000000000000000000000000000000000000000000000000002386f26fc100000000000000000000000000000000000000000000000000000000000000ed1ca30000000000000000000000000000000000000000000000000000000000ee4dabc5f2128ac81f47628ad9e0ace0315a42000000000000000000000000044f4e8f000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001000000000000000000000000000000000000000000000000000000000000000000000000000000000000160000000000000000000000000000000000000000000000000000000000000018000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000001000000efc4ec03a7c47d3a38a9be7ff1d52dd01b99000000a0000000000000000900000000000000000000000000000000000000000000000000000000611b1c30000000000000000000000000833589fcd6edb6e08f4c7c32d4f71b54bda029130000000000000000000000006a000f20005980200259b80c51020030400010680000000000000000000000000000000000000000000000000000000000000001000000000000000000000000000000000000000000000000000000006b2f373762635f686d363471346a6d0b0080218021802180218021802180218021","value":"0x2386f26fc10000"})
+Viper402 -> verdict SAFE flags [] -> ok to review and sign
+
+=== Summary ===
+Solana  viper402_preflight                       CAUTION -> HELD: CAUTION needs confirmation (re-run with --allow-caution)
+Solana  viper402_batch_preflight                 AR7pbW...=CAUTION, EPjFWd...=CAUTION (safe 0, caution 2, block 0)
+Solana  viper402_holder_risk                     ERROR
+Solana  viper402_build_safe_swap                 unsigned swap tx returned (1084 base64 chars), verdict SAFE
+Solana  viper402_simulate_tx                     check failed: Viper402 POST /v1/simulate-tx failed (HTTP 502): rpc:getMultipleAccounts: HTTP 429 {"jsonrpc":"2.0","error":{"code":-32005,"message":"Rate limit exceeded. To obtain higher limits, please request a personal token or a dedicated node: https://www.allnodes.com/publicnode"},"id":24}
+Base    viper402_base_preflight_token            BRETT: SAFE -> WOULD SWAP: SAFE passed the safety gate (simulated only, nothing signed)
+Base    viper402_base_preflight_token            VIRTUAL: BLOCK -> REFUSED: agent will not buy (BLOCK)
+Base    viper402_base_batch_preflight_tokens     BRETT=SAFE, AERO=CAUTION, VIRTUAL=BLOCK (safe 1, caution 1, block 1)
+Base    viper402_base_holder_risk                BRETT: CAUTION, risk score 58
+Base    viper402_base_build_safe_swap            unsigned swap tx returned (to 0x6a000f20005980200259b80c5102003040001068), verdict SAFE
+Base    viper402_base_simulate_tx                verdict SAFE flags [] -> ok to review and sign
+
+Tools exercised: 10/10 (all 10, Solana + Base)
+No transactions were signed or sent, and no USDC was spent (free tier, read-only wallet).

@@ -1,0 +1,25 @@
+{
+  "name": "viper402-goat-sdk-example",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "GOAT SDK plugin with all 10 Viper402 pre-trade safety tools (Solana + Base 1:1 parity): preflight, batch preflight, holder risk, pre-sign tx firewall and safety-gated swap builder",
+  "scripts": {
+    "start": "tsc -p tsconfig.build.json && node dist/index.js",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@goat-sdk/core": "^0.5.0",
+    "reflect-metadata": "^0.2.2",
+    "viper402-sdk": "^0.5.0",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.3"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
