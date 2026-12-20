@@ -753,3 +753,43 @@ test("base preflight: VIRTUAL live-style fail-closed bridge check stays BLOCK OW
   assert.equal(r.json.verdict, "BLOCK");
   assert.ok(r.json.flags.includes("OWNER_CAN_CHANGE_BALANCE"));
 });
+
+test("base preflight: QUADRA-style Honeypot.is dust fallback ($0.04) vs GoPlus dex $3,400 => cross-check max uses GoPlus, no LIQUIDITY_LT_1K BLOCK", async () => {
+  const dex = [
+    { name: "UniswapV4", liquidity: "2229.37", pair: "0xv4a" },
+    { name: "UniswapV4", liquidity: "999.62", pair: "0xv4b" },
+    { name: "UniswapV4", liquidity: "171.01", pair: "0xv4c" },
+    { name: "UniswapV4", liquidity: "0", pair: "0xv4d" },
+  ];
+  // DexScreener throttled, GeckoTerminal unindexed, Honeypot.is GetPairs lists only a dust V3 pair.
+  const hpPairs = [{ ChainID: 8453, Pair: { Name: "Uniswap V3: WETH-QUADRA", Tokens: ["0x4200000000000000000000000000000000000006", TOKEN.toLowerCase()], Address: "0xdust" }, Liquidity: 0.04, CreatedAtTimestamp: 1796059010 }];
+  const r = await run({ ds429: true, gtStatus: 404, hpPairs, hp: hpClean({ pair: { pair: { address: "0xdust", type: "UniswapV3" }, liquidity: 0.04 } }), gp: gpClean({ dex }) });
+  assert.equal(r.status, 200);
+  assert.equal(r.json.liquidity.source, "goplus");
+  assert.equal(r.json.liquidity.totalUsd, 3400);
+  assert.equal(r.json.liquidity.topPairUsd, 2229.37);
+  assert.equal(r.json.liquidity.pairCount, 3);
+  assert.equal(r.json.liquidity.primaryDex, "UniswapV4");
+  assert.equal(r.json.liquidity.topPair.pairAddress, "0xv4a");
+  assert.ok(!r.json.flags.includes("LIQUIDITY_LT_1K"), JSON.stringify(r.json.flags));
+  assert.ok(!r.json.flags.includes("NO_LIQUIDITY"));
+  assert.notEqual(r.json.verdict, "BLOCK");
+
+  // All pool fallbacks unavailable, Honeypot.is v2 main pair dust ($0.04): GoPlus dex still wins via cross-check.
+  const v2 = await run({ ds429: true, hp: hpClean({ pair: { pair: { address: "0xdust", type: "UniswapV3" }, liquidity: 0.04 } }), gp: gpClean({ dex }) });
+  assert.equal(v2.json.liquidity.source, "goplus");
+  assert.equal(v2.json.liquidity.totalUsd, 3400);
+  assert.ok(!v2.json.flags.includes("LIQUIDITY_LT_1K"));
+
+  // Honeypot.is fallback larger than GoPlus dex: keep Honeypot.is.
+  const bigger = [{ ...hpPairs[0], Liquidity: 50000 }];
+  const keep = await run({ ds429: true, gtStatus: 404, hpPairs: bigger, gp: gpClean({ dex }) });
+  assert.equal(keep.json.liquidity.source, "honeypot.is");
+  assert.equal(keep.json.liquidity.totalUsd, 50000);
+
+  // DexScreener 200 OK is trusted as-is even if GoPlus dex is larger.
+  const dsWins = await run({ ds: dsPairs([500]), gp: gpClean({ dex }) });
+  assert.equal(dsWins.json.liquidity.source, "dexscreener");
+  assert.equal(dsWins.json.liquidity.totalUsd, 500);
+  assert.ok(dsWins.json.flags.includes("LIQUIDITY_LT_1K"));
+});

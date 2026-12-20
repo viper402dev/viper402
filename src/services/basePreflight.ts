@@ -533,11 +533,20 @@ export function scoreBaseToken(
     totalUsd = topPairUsd = hpPairLiq; liqSource = "honeypot.is";
   }
   // GoPlus token_security already lists DEX pairs with liquidity: use it when every pool source is unavailable.
-  const gpDex = totalUsd === null && Array.isArray(g?.dex)
+  // Honeypot.is only indexes some pools (e.g. misses Uniswap V4), so its fallback can badly undercount: cross-check it
+  // against GoPlus dex[] and keep the larger figure. DexScreener / GeckoTerminal answers are trusted as-is.
+  const crossCheckGp = liqSource === "honeypot.is";
+  const gpDex = (totalUsd === null || crossCheckGp) && Array.isArray(g?.dex)
     ? g!.dex!.filter((d) => num(d.liquidity) !== null && num(d.liquidity)! > 0).sort((a, b) => num(b.liquidity)! - num(a.liquidity)!)
     : [];
   if (totalUsd === null && gpDex.length > 0) {
     totalUsd = gpDex.reduce((s, d) => s + num(d.liquidity)!, 0);
+    topPairUsd = num(gpDex[0].liquidity);
+    liqSource = "goplus";
+  }
+  const gpDexTotalUsd = crossCheckGp ? gpDex.reduce((s, d) => s + num(d.liquidity)!, 0) : 0;
+  if (crossCheckGp && gpDex.length > 0 && gpDexTotalUsd > (totalUsd ?? 0)) {
+    totalUsd = gpDexTotalUsd;
     topPairUsd = num(gpDex[0].liquidity);
     liqSource = "goplus";
   }
@@ -546,7 +555,8 @@ export function scoreBaseToken(
   let primaryDex: string | null = [...volByDex.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
   let pairCount = sorted.length;
   let gpTopPair: { dex: string | null; pairAddress: string | null; quoteSymbol: string | null; url: string | null; createdAt: string | null; ageDays: number | null } | null = null;
-  if (liqSource === "goplus" && sorted.length === 0) {
+  // sorted holds the Honeypot.is fallback pairs when that fallback answered: describe the GoPlus pairs instead.
+  if (liqSource === "goplus" && (sorted.length === 0 || crossCheckGp)) {
     pairCount = gpDex.length;
     primaryDex = gpDex[0].name ?? null;
     gpTopPair = { dex: gpDex[0].name ?? null, pairAddress: gpDex[0].pair ?? null, quoteSymbol: null, url: null, createdAt: null, ageDays: null };
@@ -670,13 +680,13 @@ export function scoreBaseToken(
       // Honeypot.is pair data carries no volume: report null rather than 0.
       volume24hUsd: ds && liqSourceName !== "honeypot.is" ? round(sorted.reduce((s, p) => s + (num(p.volume?.h24) ?? 0), 0)) : null,
       pairCount, primaryDex,
-      topPair: top ? {
+      topPair: gpTopPair ?? (top ? {
         dex: top.dexId ?? null, pairAddress: top.pairAddress ?? null,
         quoteSymbol: (top.baseToken?.address?.toLowerCase() === addr ? top.quoteToken?.symbol : top.baseToken?.symbol) ?? null,
         url: top.url ?? null,
         createdAt: createdMs !== null ? new Date(createdMs).toISOString() : null,
         ageDays: createdMs !== null ? round((Date.now() - createdMs) / 86400000, 1) : null,
-      } : (gpTopPair ?? (h?.pair?.pair ? { dex: h.pair.pair.type ?? null, pairAddress: h.pair.pair.address ?? null, quoteSymbol: null, url: null, createdAt: createdMs !== null ? new Date(createdMs).toISOString() : null, ageDays: createdMs !== null ? round((Date.now() - createdMs) / 86400000, 1) : null } : null)),
+      } : (gpTopPair ?? (h?.pair?.pair ? { dex: h.pair.pair.type ?? null, pairAddress: h.pair.pair.address ?? null, quoteSymbol: null, url: null, createdAt: createdMs !== null ? new Date(createdMs).toISOString() : null, ageDays: createdMs !== null ? round((Date.now() - createdMs) / 86400000, 1) : null } : null))),
       lpHolderCount: num(g?.lp_holder_count), lpLockedOrBurnedPct: round(lpLocked), source: liqSource,
     },
     holders: {
