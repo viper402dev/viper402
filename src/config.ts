@@ -92,6 +92,12 @@ export interface Config {
   rpcUrl: string;
   /** Resolved Base JSON-RPC URL (never exposed in responses). */
   baseRpcUrl: string;
+  /**
+   * Configured BASE_RPC_URL (secret; never exposed), or undefined when unset. Unlike baseRpcUrl it is NOT replaced on
+   * the free tier: the on-chain Base bridge permission check (a few read-only eth_calls) uses it first on every tier,
+   * then falls back to public Base RPCs.
+   */
+  baseBridgeRpcUrl?: string;
   rpcProvider: "custom" | "helius" | "public";
   /** True when Helius-only APIs (DAS getAsset, getPriorityFeeEstimate) are expected to work. */
   hasHeliusDas: boolean;
@@ -173,6 +179,7 @@ export function loadConfig(env: Env, requestUrl?: string): Config {
     facilitatorUrls: facilitatorUrls(facilitator),
     rpcUrl,
     baseRpcUrl: (env.BASE_RPC_URL?.trim() || "https://mainnet.base.org").replace(/\/+$/, ""),
+    baseBridgeRpcUrl: env.BASE_RPC_URL?.trim().replace(/\/+$/, "") || undefined,
     rpcProvider,
     hasHeliusDas: isHeliusHost || (Boolean(key) && !explicit),
     jupiterApiUrl: (env.JUPITER_API_URL?.trim() || "https://lite-api.jup.ag/swap/v1").replace(/\/+$/, ""),

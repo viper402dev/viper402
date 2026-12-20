@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import app from "../src/index.js";
-import { BASE_LZ_ENDPOINT_V2, BASE_STANDARD_BRIDGE, runBasePreflight, scoreBaseToken } from "../src/services/basePreflight.js";
+import { BASE_BRIDGE_PUBLIC_RPCS, BASE_LZ_ENDPOINT_V2, BASE_STANDARD_BRIDGE, bridgeRpcEndpoints, runBasePreflight, scoreBaseToken } from "../src/services/basePreflight.js";
 import { createHash } from "node:crypto";
 
 const SOL_PAY_TO = "3ZgozBEjwvHKdDQPvZicG9Nwzr64iamB6iaZzmm3wfpF";
@@ -58,7 +58,8 @@ const dsPairs = (liq: number[] = [600000, 400000], addr = TOKEN) => liq.map((usd
   priceUsd: "0.0026", volume: { h24: 50000 }, liquidity: { usd }, fdv: 26000000, marketCap: 26000000, pairCreatedAt: 1709041137000,
 }));
 
-type Upstream = { gp?: unknown; gpCode?: number; gpCodeOnce?: number; hp?: unknown; hpStatus?: number; ds?: unknown; ds429?: boolean; gt?: unknown; hpPairs?: unknown; hpHolders?: unknown; gtStatus?: number; baseRpc?: RpcResponder; fallbackRpc?: RpcResponder; fail?: ("gp" | "hp" | "ds" | "gt")[] };
+const BRIDGE_RPC_HOSTS = ["https://mainnet.base.org", "https://base-rpc.publicnode.com", "https://base-mainnet.public.blastapi.io", "https://base-public.nodies.app"];
+type Upstream = { rpcByHost?: Record<string, RpcResponder>; primaryRpc?: string; configuredRpc?: string; gp?: unknown; gpCode?: number; gpCodeOnce?: number; hp?: unknown; hpStatus?: number; ds?: unknown; ds429?: boolean; gt?: unknown; hpPairs?: unknown; hpHolders?: unknown; gtStatus?: number; baseRpc?: RpcResponder; fallbackRpc?: RpcResponder; fail?: ("gp" | "hp" | "ds" | "gt")[] };
 type RpcCall = { id: number; params: [{ to: string; data: string }, string] };
 /** Returns a JSON body, or a Response to simulate an HTTP / body failure. */
 type RpcResponder = (calls: RpcCall[]) => unknown;
@@ -68,10 +69,12 @@ function mockUpstreams(u: Upstream) {
   const rpcCalls: string[] = [];
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-    if (url.startsWith("https://mainnet.base.org") || url.startsWith("https://base-rpc.publicnode.com")) {
+    if (BRIDGE_RPC_HOSTS.some((h) => url.startsWith(h)) || (u.configuredRpc && url.startsWith(u.configuredRpc))) {
       rpcCalls.push(url);
-      // Free-tier requests start at base-rpc.publicnode.com, so PublicNode answers with fallbackRpc when given, else baseRpc.
-      const responder = url.startsWith("https://base-rpc.publicnode.com") ? (u.fallbackRpc ?? u.baseRpc) : u.baseRpc;
+      // Paid primary (mainnet.base.org by default, or a configured BASE_RPC_URL) answers with baseRpc; every public
+      // fallback (PublicNode, Blast, Nodies, mainnet.base.org when it is not the primary) answers with fallbackRpc when given, else baseRpc.
+      const host = new URL(url).origin;
+      const responder = u.rpcByHost?.[host] ?? (url.startsWith(u.primaryRpc ?? "https://mainnet.base.org") ? u.baseRpc : (u.fallbackRpc ?? u.baseRpc));
       if (!responder) return new Response("rpc unavailable", { status: 503 });
       const out = responder(JSON.parse(String(init?.body ?? "[]")));
       return out instanceof Response ? out : Response.json(out);
@@ -625,13 +628,15 @@ test("bridge fallback: primary timeout => PublicNode fallback succeeds", async (
   assert.deepEqual(r.json.bridgeCheck.failures, [{ endpoint: "mainnet.base.org", reason: "timeout", errorType: "TimeoutError" }]);
 });
 
-test("bridge fallback: both endpoints fail => fail-closed BLOCK 100 and bridgeCheck explains why", async () => {
+test("bridge fallback: every endpoint fails => fail-closed BLOCK 100 and bridgeCheck explains why", async () => {
   const a = fbAddr(0xc1);
   const r = await runPaid({
     gp: virtualGp(), ds: dsPairs([5_000_000], a),
     baseRpc: () => new Response("forbidden", { status: 403 }),
-    fallbackRpc: () => new Response("rate limited", { status: 429 }),
+    fallbackRpc: () => new Response("unavailable", { status: 503 }),
+    rpcByHost: { "https://base-rpc.publicnode.com": () => new Response("rate limited", { status: 429 }) },
   }, { address: a });
+  assert.deepEqual(r.rpcCalls, ["https://mainnet.base.org", "https://base-rpc.publicnode.com", "https://base-mainnet.public.blastapi.io", "https://base-public.nodies.app"]);
   assert.equal(r.status, 200);
   assert.equal(r.json.verdict, "BLOCK");
   assert.equal(r.json.riskScore, 100);
@@ -643,6 +648,8 @@ test("bridge fallback: both endpoints fail => fail-closed BLOCK 100 and bridgeCh
     failures: [
       { endpoint: "mainnet.base.org", reason: "http_error", httpStatus: 403 },
       { endpoint: "base-rpc.publicnode.com", reason: "http_error", httpStatus: 429 },
+      { endpoint: "base-mainnet.public.blastapi.io", reason: "http_error", httpStatus: 503 },
+      { endpoint: "base-public.nodies.app", reason: "http_error", httpStatus: 503 },
     ],
   });
   const logs = bridgeLogs(r.logs);
@@ -650,13 +657,14 @@ test("bridge fallback: both endpoints fail => fail-closed BLOCK 100 and bridgeCh
   assert.ok(logs.some((l) => l.includes("all RPC endpoints failed")), JSON.stringify(logs));
 });
 
-test("bridge fallback: primary already PublicNode => called once, failure stays fail-closed", async () => {
+test("bridge fallback: primary already PublicNode => PublicNode called once (deduplicated), other public fallbacks still tried, failure stays fail-closed", async () => {
   const a = fbAddr(0xc2);
   const r = await runPaid({ gp: virtualGp(), ds: dsPairs([5_000_000], a), fallbackRpc: () => new Response("forbidden", { status: 403 }) },
     { address: a }, { BASE_RPC_URL: "https://base-rpc.publicnode.com/" });
   assert.equal(r.json.verdict, "BLOCK");
-  assert.deepEqual(r.rpcCalls, ["https://base-rpc.publicnode.com"]);
-  assert.deepEqual(r.json.bridgeCheck, { status: "failed", endpoint: null, fallbackUsed: false, failures: [{ endpoint: "base-rpc.publicnode.com", reason: "http_error", httpStatus: 403 }] });
+  assert.deepEqual(r.rpcCalls, ["https://base-rpc.publicnode.com", "https://base-mainnet.public.blastapi.io", "https://base-public.nodies.app", "https://mainnet.base.org"]);
+  assert.equal(r.json.bridgeCheck.status, "failed");
+  assert.deepEqual(r.json.bridgeCheck.failures.map((f: { endpoint: string }) => f.endpoint), ["base-rpc.publicnode.com", "base-mainnet.public.blastapi.io", "base-public.nodies.app", "mainnet.base.org"]);
 });
 
 test("bridge fallback: configured primary with credentials in URL => only host is reported or logged", async () => {
@@ -792,4 +800,94 @@ test("base preflight: QUADRA-style Honeypot.is dust fallback ($0.04) vs GoPlus d
   assert.equal(dsWins.json.liquidity.source, "dexscreener");
   assert.equal(dsWins.json.liquidity.totalUsd, 500);
   assert.ok(dsWins.json.flags.includes("LIQUIDITY_LT_1K"));
+});
+
+// ---------- multi-fallback bridge RPC + configured BASE_RPC_URL on every tier ----------
+const PAID_BRIDGE_RPC = "https://base-mainnet.g.example-alchemy.test/v2/SECRETKEY";
+const forbidden = () => new Response("forbidden", { status: 403 });
+const timeout = () => { throw new DOMException("timed out", "TimeoutError"); };
+
+test("bridge multi-fallback: PublicNode fails too => Blast answers, VIRTUAL CAUTION with both failures recorded", async () => {
+  const a = fbAddr(0xe1);
+  const r = await runPaid({
+    gp: virtualGp(), ds: dsPairs([5_000_000], a), baseRpc: forbidden, fallbackRpc: virtualRpc,
+    rpcByHost: { "https://base-rpc.publicnode.com": timeout },
+  }, { address: a });
+  assert.equal(r.json.verdict, "CAUTION");
+  assert.ok(r.json.flags.includes("STANDARD_BRIDGE_MINT_BURN"));
+  assert.deepEqual(r.rpcCalls, ["https://mainnet.base.org", "https://base-rpc.publicnode.com", "https://base-mainnet.public.blastapi.io"]);
+  assert.deepEqual(r.json.bridgeCheck, {
+    status: "ok", endpoint: "base-mainnet.public.blastapi.io", fallbackUsed: true,
+    failures: [
+      { endpoint: "mainnet.base.org", reason: "http_error", httpStatus: 403 },
+      { endpoint: "base-rpc.publicnode.com", reason: "timeout", errorType: "TimeoutError" },
+    ],
+  });
+});
+
+test("bridge multi-fallback: PublicNode + Blast fail => Nodies answers", async () => {
+  const a = fbAddr(0xe2);
+  const r = await runPaid({
+    gp: virtualGp(), ds: dsPairs([5_000_000], a), baseRpc: forbidden, fallbackRpc: virtualRpc,
+    rpcByHost: { "https://base-rpc.publicnode.com": forbidden, "https://base-mainnet.public.blastapi.io": () => new Response("<html>", { status: 200 }) },
+  }, { address: a });
+  assert.equal(r.json.verdict, "CAUTION");
+  assert.deepEqual(r.rpcCalls, ["https://mainnet.base.org", "https://base-rpc.publicnode.com", "https://base-mainnet.public.blastapi.io", "https://base-public.nodies.app"]);
+  assert.equal(r.json.bridgeCheck.endpoint, "base-public.nodies.app");
+  assert.deepEqual(r.json.bridgeCheck.failures.map((f: { reason: string }) => f.reason), ["http_error", "http_error", "invalid_json"]);
+});
+
+test("bridge multi-fallback: free tier with BASE_RPC_URL configured => configured RPC tried first (Option 1), host only reported", async () => {
+  const a = fbAddr(0xe3);
+  const r = await run({
+    gp: virtualGp(), ds: dsPairs([5_000_000], a), configuredRpc: "https://base-mainnet.g.example-alchemy.test",
+    rpcByHost: { "https://base-mainnet.g.example-alchemy.test": virtualRpc },
+    fallbackRpc: () => { throw new Error("public fallback must not be called"); },
+  }, { address: a }, { BASE_RPC_URL: PAID_BRIDGE_RPC });
+  assert.equal(r.headers.get("X-Viper402-Tier"), "free");
+  assert.equal(r.json.verdict, "CAUTION");
+  assert.ok(r.json.flags.includes("STANDARD_BRIDGE_MINT_BURN"));
+  assert.deepEqual(r.rpcCalls, [PAID_BRIDGE_RPC]);
+  assert.deepEqual(r.json.bridgeCheck, { status: "ok", endpoint: "base-mainnet.g.example-alchemy.test", fallbackUsed: false, failures: [] });
+  assert.ok(!(JSON.stringify(r.json) + r.logs.join("\n")).includes("SECRETKEY"));
+});
+
+test("bridge multi-fallback: free tier configured RPC fails => public fallbacks answer in order, deduplicated", async () => {
+  const a = fbAddr(0xe4);
+  const r = await run({
+    gp: virtualGp(), ds: dsPairs([5_000_000], a), configuredRpc: "https://base-mainnet.g.example-alchemy.test",
+    rpcByHost: { "https://base-mainnet.g.example-alchemy.test": timeout, "https://base-rpc.publicnode.com": forbidden },
+    fallbackRpc: virtualRpc,
+  }, { address: a }, { BASE_RPC_URL: PAID_BRIDGE_RPC });
+  assert.equal(r.json.verdict, "CAUTION");
+  assert.deepEqual(r.rpcCalls, [PAID_BRIDGE_RPC, "https://base-rpc.publicnode.com", "https://base-mainnet.public.blastapi.io"]);
+  assert.equal(r.json.bridgeCheck.endpoint, "base-mainnet.public.blastapi.io");
+  assert.equal(r.json.bridgeCheck.fallbackUsed, true);
+  assert.deepEqual(r.json.bridgeCheck.failures, [
+    { endpoint: "base-mainnet.g.example-alchemy.test", reason: "timeout", errorType: "TimeoutError" },
+    { endpoint: "base-rpc.publicnode.com", reason: "http_error", httpStatus: 403 },
+  ]);
+});
+
+test("bridge multi-fallback: free tier without BASE_RPC_URL => starts at PublicNode, then Blast / Nodies / mainnet.base.org", async () => {
+  const a = fbAddr(0xe5);
+  const r = await run({
+    gp: virtualGp(), ds: dsPairs([5_000_000], a), fallbackRpc: forbidden,
+    rpcByHost: { "https://mainnet.base.org": forbidden, "https://base-public.nodies.app": virtualRpc },
+  }, { address: a });
+  assert.equal(r.json.verdict, "CAUTION");
+  assert.deepEqual(r.rpcCalls, ["https://base-rpc.publicnode.com", "https://base-mainnet.public.blastapi.io", "https://base-public.nodies.app"]);
+  assert.equal(r.json.bridgeCheck.endpoint, "base-public.nodies.app");
+});
+
+test("bridgeRpcEndpoints: ordered and deduplicated across trailing slashes; excluded providers absent", () => {
+  assert.deepEqual(
+    bridgeRpcEndpoints(["https://base-rpc.publicnode.com/"], "https://base-rpc.publicnode.com"),
+    ["https://base-rpc.publicnode.com", "https://base-mainnet.public.blastapi.io", "https://base-public.nodies.app", "https://mainnet.base.org"],
+  );
+  assert.deepEqual(
+    bridgeRpcEndpoints([PAID_BRIDGE_RPC], "https://mainnet.base.org"),
+    [PAID_BRIDGE_RPC, "https://mainnet.base.org", "https://base-rpc.publicnode.com", "https://base-mainnet.public.blastapi.io", "https://base-public.nodies.app"],
+  );
+  assert.ok(!BASE_BRIDGE_PUBLIC_RPCS.some((u) => /drpc|llamarpc/.test(u)));
 });

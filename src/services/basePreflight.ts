@@ -188,30 +188,46 @@ function logBridgeFailure(addr: string, role: "primary" | "fallback", f: BaseBri
   }));
 }
 
+export const BASE_RPC_BLASTAPI = "https://base-mainnet.public.blastapi.io";
+export const BASE_RPC_NODIES = "https://base-public.nodies.app";
+/**
+ * Free public Base RPCs tried (in order) after the configured endpoint. Each answered the exact 8-call VIRTUAL
+ * eth_call batch from the box on 2026-12-20. Excluded: base.drpc.org (free plan rejects batches > 3 requests) and
+ * base.llamarpc.com (HTTP 525). From Cloudflare egress mainnet.base.org has returned 403 and PublicNode has timed out,
+ * so two additional independent providers are included.
+ */
+export const BASE_BRIDGE_PUBLIC_RPCS = [BASE_RPC_FALLBACK, BASE_RPC_BLASTAPI, BASE_RPC_NODIES, BASE_RPC_DEFAULT] as const;
+
+/** Ordered, de-duplicated bridge-check RPC endpoints: configured BASE_RPC_URL (if any), the tier's baseRpcUrl, then public fallbacks. */
+export function bridgeRpcEndpoints(preferred: (string | undefined)[], baseRpcUrl?: string): string[] {
+  const out: string[] = [];
+  for (const raw of [...preferred, baseRpcUrl, ...BASE_BRIDGE_PUBLIC_RPCS]) {
+    const url = raw?.trim().replace(/\/+$/, "");
+    if (!url) continue;
+    if (!out.some((u) => sameRpcEndpoint(u, url))) out.push(url);
+  }
+  return out;
+}
+
 /**
  * On-chain Base RPC check for standard OptimismMintableERC20 bridge permissions.
- * Batches 8 read-only eth_calls into one HTTP round trip. Tries the configured primary RPC first; if that fails
- * (non-OK status, network error, timeout, invalid JSON, or a non-array response) it retries once against
- * https://base-rpc.publicnode.com, unless the primary already is that endpoint. Fails closed (classification null)
- * when every endpoint fails; every failure is logged and reported in `check`.
+ * Batches 8 read-only eth_calls into one HTTP round trip. Tries each endpoint in order (configured BASE_RPC_URL first
+ * when set, on both paid and free tiers) and moves to the next on non-OK status, network error, timeout, invalid JSON,
+ * or a non-array response. Fails closed (classification null) when every endpoint fails; every failure is logged and
+ * reported in check. Only endpoint hosts are reported (never paths, query strings or credentials).
  */
-export async function inspectBaseBridgeDetailed(addr: string, rpcUrl = BASE_RPC_DEFAULT): Promise<BaseBridgeInspection> {
+export async function inspectBaseBridgeDetailed(addr: string, rpcUrl: string | string[] = BASE_RPC_DEFAULT): Promise<BaseBridgeInspection> {
+  const endpoints = bridgeRpcEndpoints(Array.isArray(rpcUrl) ? rpcUrl : [rpcUrl]);
   const failures: BaseBridgeCheckFailure[] = [];
-  const primary = await fetchBridgeBatch(addr, rpcUrl, BRIDGE_RPC_TIMEOUT_MS);
-  if (primary.ok) {
-    return { classification: classifyBridgeBatch(primary.batch), check: { status: "ok", endpoint: rpcHost(rpcUrl), fallbackUsed: false, failures } };
-  }
-  failures.push(primary.failure);
-  logBridgeFailure(addr, "primary", primary.failure);
-
-  if (!sameRpcEndpoint(rpcUrl, BASE_RPC_FALLBACK)) {
-    const fb = await fetchBridgeBatch(addr, BASE_RPC_FALLBACK, BRIDGE_RPC_FALLBACK_TIMEOUT_MS);
-    if (fb.ok) {
-      console.warn("viper402 base bridge check: fallback RPC used", JSON.stringify({ token: addr, endpoint: rpcHost(BASE_RPC_FALLBACK), primary: rpcHost(rpcUrl) }));
-      return { classification: classifyBridgeBatch(fb.batch), check: { status: "ok", endpoint: rpcHost(BASE_RPC_FALLBACK), fallbackUsed: true, failures } };
+  for (const [i, url] of endpoints.entries()) {
+    const role = i === 0 ? "primary" : "fallback";
+    const res = await fetchBridgeBatch(addr, url, i === 0 ? BRIDGE_RPC_TIMEOUT_MS : BRIDGE_RPC_FALLBACK_TIMEOUT_MS);
+    if (res.ok) {
+      if (i > 0) console.warn("viper402 base bridge check: fallback RPC used", JSON.stringify({ token: addr, endpoint: rpcHost(url), primary: rpcHost(endpoints[0]) }));
+      return { classification: classifyBridgeBatch(res.batch), check: { status: "ok", endpoint: rpcHost(url), fallbackUsed: i > 0, failures } };
     }
-    failures.push(fb.failure);
-    logBridgeFailure(addr, "fallback", fb.failure);
+    failures.push(res.failure);
+    logBridgeFailure(addr, role, res.failure);
   }
   console.error("viper402 base bridge check: all RPC endpoints failed; failing closed", JSON.stringify({ token: addr, failures }));
   return { classification: null, check: { status: "failed", endpoint: null, fallbackUsed: false, failures } };
@@ -731,7 +747,7 @@ export async function runBasePreflight(cfg: Config, body: unknown): Promise<Base
     let bridgeInspection: BaseBridgeInspection | null = null;
     if (usable(gp.status) && flag(gp.value?.owner_change_balance) === true && !BASE_CANONICAL[addr]) {
       try {
-        bridgeInspection = await inspectBaseBridgeDetailed(addr, cfg.baseRpcUrl);
+        bridgeInspection = await inspectBaseBridgeDetailed(addr, bridgeRpcEndpoints([cfg.baseBridgeRpcUrl], cfg.baseRpcUrl));
       } catch (e) {
         const errorType = (e as { name?: string } | null)?.name ?? "Error";
         console.error("viper402 base bridge check: unexpected error; failing closed", JSON.stringify({ token: addr, errorType }));
