@@ -58,7 +58,7 @@ const dsPairs = (liq: number[] = [600000, 400000], addr = TOKEN) => liq.map((usd
   priceUsd: "0.0026", volume: { h24: 50000 }, liquidity: { usd }, fdv: 26000000, marketCap: 26000000, pairCreatedAt: 1709041137000,
 }));
 
-type Upstream = { gp?: unknown; gpCode?: number; gpCodeOnce?: number; hp?: unknown; hpStatus?: number; ds?: unknown; ds429?: boolean; gt?: unknown; hpPairs?: unknown; hpHolders?: unknown; baseRpc?: RpcResponder; fallbackRpc?: RpcResponder; fail?: ("gp" | "hp" | "ds" | "gt")[] };
+type Upstream = { gp?: unknown; gpCode?: number; gpCodeOnce?: number; hp?: unknown; hpStatus?: number; ds?: unknown; ds429?: boolean; gt?: unknown; hpPairs?: unknown; hpHolders?: unknown; gtStatus?: number; baseRpc?: RpcResponder; fallbackRpc?: RpcResponder; fail?: ("gp" | "hp" | "ds" | "gt")[] };
 type RpcCall = { id: number; params: [{ to: string; data: string }, string] };
 /** Returns a JSON body, or a Response to simulate an HTTP / body failure. */
 type RpcResponder = (calls: RpcCall[]) => unknown;
@@ -100,6 +100,7 @@ function mockUpstreams(u: Upstream) {
     if (url.startsWith("https://facilitator.payai.network/settle")) return Response.json({ success: true, transaction: "0x" + "ab".repeat(32), network: "eip155:8453", payer: "0x1111111111111111111111111111111111111111" });
     if (url.startsWith("https://facilitator.payai.network/")) return real(input as never);
     if (url.startsWith("https://api.geckoterminal.com/")) {
+      if (u.gtStatus !== undefined) return new Response("not found", { status: u.gtStatus });
       if (u.fail?.includes("gt") || u.gt === undefined) return new Response("rate limited", { status: 429 });
       return Response.json(u.gt);
     }
@@ -689,4 +690,66 @@ test("bridge fallback: no bridge check when owner_change_balance is not flagged 
   const r = await run({}, { address: fbAddr(0xd2) });
   assert.equal(r.json.bridgeCheck, undefined);
   assert.equal(r.rpcCalls.length, 0);
+});
+
+// ---------- liquidity fallback honesty (DexScreener throttled on Worker egress) ----------
+test("base preflight: DexScreener 429 + GeckoTerminal 404 + Honeypot.is GetPairs [] + Honeypot.is not_found + GoPlus dex empty => LIQUIDITY_UNKNOWN CAUTION, not NO_LIQUIDITY BLOCK", async () => {
+  const r = await run({ ds429: true, gtStatus: 404, hpPairs: [], hpStatus: 404, gp: gpClean({ dex: [] }) });
+  assert.equal(r.status, 200);
+  assert.notEqual(r.json.verdict, "BLOCK");
+  assert.equal(r.json.verdict, "CAUTION");
+  assert.ok(r.json.flags.includes("LIQUIDITY_UNKNOWN"), JSON.stringify(r.json.flags));
+  assert.ok(!r.json.flags.includes("NO_LIQUIDITY"), JSON.stringify(r.json.flags));
+  assert.equal(r.json.liquidity.totalUsd, null);
+  assert.notEqual(r.json.sources.dexscreener.status, "ok");
+
+  const gtEmpty = await run({ ds429: true, gt: { data: [] }, hpPairs: [], hpStatus: 404, gp: gpClean({ dex: [] }) });
+  assert.equal(gtEmpty.json.verdict, "CAUTION");
+  assert.ok(gtEmpty.json.flags.includes("LIQUIDITY_UNKNOWN"));
+  assert.ok(!gtEmpty.json.flags.includes("NO_LIQUIDITY"));
+
+  // Honeypot.is answers but its main pair reports 0 liquidity: still unknown, never a zero-liquidity BLOCK.
+  const hpZero = await run({ ds429: true, gtStatus: 404, hpPairs: [], hp: hpClean({ pair: { pair: { address: "0xp", type: "UniswapV3" }, liquidity: 0 } }), gp: gpClean({ dex: [] }) });
+  assert.equal(hpZero.json.verdict, "CAUTION");
+  assert.ok(hpZero.json.flags.includes("LIQUIDITY_UNKNOWN"));
+  assert.ok(!hpZero.json.flags.includes("NO_LIQUIDITY"));
+});
+
+test("base preflight: DexScreener 429 + empty pool fallbacks + GoPlus dex with liquidity => GoPlus dex liquidity (source goplus), no NO_LIQUIDITY", async () => {
+  const dex = [
+    { name: "Aerodrome", liquidity: "250000.5", pair: "0xgp1" },
+    { name: "UniswapV3", liquidity: "50000", pair: "0xgp2" },
+    { name: "Zero", liquidity: "0", pair: "0xgp3" },
+  ];
+  const r = await run({ ds429: true, gtStatus: 404, hpPairs: [], hpStatus: 404, gp: gpClean({ dex }) });
+  assert.equal(r.status, 200);
+  assert.equal(r.json.liquidity.source, "goplus");
+  assert.equal(r.json.liquidity.totalUsd, 300000.5);
+  assert.equal(r.json.liquidity.topPairUsd, 250000.5);
+  assert.equal(r.json.liquidity.pairCount, 2);
+  assert.equal(r.json.liquidity.primaryDex, "Aerodrome");
+  assert.equal(r.json.liquidity.topPair.pairAddress, "0xgp1");
+  assert.ok(!r.json.flags.includes("NO_LIQUIDITY"));
+  assert.ok(!r.json.flags.includes("LIQUIDITY_UNKNOWN"));
+  assert.notEqual(r.json.verdict, "BLOCK");
+
+  // Honeypot.is main pair with positive liquidity still wins when present.
+  const hpWins = await run({ ds429: true, gtStatus: 404, hpPairs: [], gp: gpClean({ dex }) });
+  assert.equal(hpWins.json.liquidity.source, "honeypot.is");
+  assert.equal(hpWins.json.liquidity.totalUsd, 800000);
+});
+
+test("base preflight: DexScreener 200 with pairs [] still => NO_LIQUIDITY BLOCK (confirmed answer)", async () => {
+  const r = await run({ ds: [], gp: gpClean({ dex: [{ name: "UniswapV3", liquidity: "100000", pair: "0xgp1" }] }) });
+  assert.equal(r.json.verdict, "BLOCK");
+  assert.ok(r.json.flags.includes("NO_LIQUIDITY"));
+});
+
+test("base preflight: VIRTUAL live-style fail-closed bridge check stays BLOCK OWNER_CAN_CHANGE_BALANCE", async () => {
+  const r = await run({
+    gp: gpClean({ token_name: "Virtual Protocol", token_symbol: "VIRTUAL", owner_change_balance: "1", is_mintable: "1", hidden_owner: "1" }),
+    ds: dsPairs([1_500_000], VIRTUAL),
+  }, { address: VIRTUAL });
+  assert.equal(r.json.verdict, "BLOCK");
+  assert.ok(r.json.flags.includes("OWNER_CAN_CHANGE_BALANCE"));
 });

@@ -389,7 +389,8 @@ function fromHoneypotPairs(addr: string, pairs: HpPair[]): DsPair[] {
 const LIQ_TIMEOUT_MS = 3000;
 /**
  * Base DEX pairs. DexScreener (all pairs) first; its Cloudflare edge rate-limits shared Worker egress (HTTP 429 / 1015),
- * so fall back to DexScreener's chain-scoped endpoint, then GeckoTerminal.
+ * so fall back to DexScreener's chain-scoped endpoint, then GeckoTerminal, then Honeypot.is GetPairs. Only DexScreener's
+ * own 200 answer may report zero pairs; empty fallback answers throw so the result is "unavailable" (LIQUIDITY_UNKNOWN).
  */
 async function fetchLiquidity(addr: string): Promise<{ pairs: DsPair[]; source: string }> {
   const errors: unknown[] = [];
@@ -403,15 +404,18 @@ async function fetchLiquidity(addr: string): Promise<{ pairs: DsPair[]; source: 
   } catch (e) { errors.push(e); }
   try {
     const r = await fetchJson<{ data?: GtPool[] }>("https://api.geckoterminal.com/api/v2/networks/base/tokens/" + addr + "/pools?page=1", { headers: UA, signal: AbortSignal.timeout(LIQ_TIMEOUT_MS) }, "geckoterminal");
-    return { pairs: fromGecko(addr, r.data ?? []), source: "geckoterminal" };
+    const pairs = fromGecko(addr, r.data ?? []);
+    // A fallback that found no pools is not proof of zero liquidity (GeckoTerminal / Honeypot.is often lag new
+    // Base tokens): only a non-empty fallback answer is trusted; otherwise keep looking / report unavailable.
+    if (pairs.length > 0) return { pairs, source: "geckoterminal" };
   } catch (e) {
-    // GeckoTerminal answers 404 for tokens it has never indexed: no pools.
-    if (e instanceof UpstreamError && e.status === 404) return { pairs: [], source: "geckoterminal" };
-    errors.push(e);
+    // GeckoTerminal answers 404 for tokens it has never indexed: try the next fallback.
+    if (!(e instanceof UpstreamError && e.status === 404)) errors.push(e);
   }
   try {
     const r = await fetchJson<HpPair[] | null>("https://api.honeypot.is/v1/GetPairs?address=" + addr + "&chainID=8453", { headers: UA, signal: AbortSignal.timeout(LIQ_TIMEOUT_MS) }, "honeypot.is:pairs");
-    return { pairs: fromHoneypotPairs(addr, Array.isArray(r) ? r : []), source: "honeypot.is" };
+    const pairs = fromHoneypotPairs(addr, Array.isArray(r) ? r : []);
+    if (pairs.length > 0) return { pairs, source: "honeypot.is" };
   } catch (e) { errors.push(e); }
   const rl = errors.some((e) => e instanceof UpstreamError && e.status === 429);
   const msg = errors.map((e) => (e as Error).message.replace(/\s+/g, " ").slice(0, 70)).join(" | ");
@@ -524,12 +528,29 @@ export function scoreBaseToken(
   let totalUsd: number | null = ds ? sorted.reduce((s, p) => s + (num(p.liquidity?.usd) ?? 0), 0) : null;
   let topPairUsd: number | null = ds ? num(top?.liquidity?.usd) ?? 0 : null;
   let liqSource: string | null = ds ? liqSourceName : null;
-  if (totalUsd === null && h?.pair && num(h.pair.liquidity) !== null) {
-    totalUsd = topPairUsd = num(h.pair.liquidity); liqSource = "honeypot.is";
+  const hpPairLiq = h?.pair ? num(h.pair.liquidity) : null;
+  if (totalUsd === null && hpPairLiq !== null && hpPairLiq > 0) {
+    totalUsd = topPairUsd = hpPairLiq; liqSource = "honeypot.is";
+  }
+  // GoPlus token_security already lists DEX pairs with liquidity: use it when every pool source is unavailable.
+  const gpDex = totalUsd === null && Array.isArray(g?.dex)
+    ? g!.dex!.filter((d) => num(d.liquidity) !== null && num(d.liquidity)! > 0).sort((a, b) => num(b.liquidity)! - num(a.liquidity)!)
+    : [];
+  if (totalUsd === null && gpDex.length > 0) {
+    totalUsd = gpDex.reduce((s, d) => s + num(d.liquidity)!, 0);
+    topPairUsd = num(gpDex[0].liquidity);
+    liqSource = "goplus";
   }
   const volByDex = new Map<string, number>();
   for (const p of sorted) volByDex.set(p.dexId ?? "unknown", (volByDex.get(p.dexId ?? "unknown") ?? 0) + (num(p.liquidity?.usd) ?? 0));
-  const primaryDex = [...volByDex.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+  let primaryDex: string | null = [...volByDex.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+  let pairCount = sorted.length;
+  let gpTopPair: { dex: string | null; pairAddress: string | null; quoteSymbol: string | null; url: string | null; createdAt: string | null; ageDays: number | null } | null = null;
+  if (liqSource === "goplus" && sorted.length === 0) {
+    pairCount = gpDex.length;
+    primaryDex = gpDex[0].name ?? null;
+    gpTopPair = { dex: gpDex[0].name ?? null, pairAddress: gpDex[0].pair ?? null, quoteSymbol: null, url: null, createdAt: null, ageDays: null };
+  }
   const createdMs = num(top?.pairCreatedAt) ?? (num(h?.pair?.createdAtTimestamp) !== null ? num(h?.pair?.createdAtTimestamp)! * 1000 : null);
   const lpHolders = g?.lp_holders ?? [];
   const lpLocked = g && lpHolders.length
@@ -648,14 +669,14 @@ export function scoreBaseToken(
       totalUsd: round(totalUsd), topPairUsd: round(topPairUsd),
       // Honeypot.is pair data carries no volume: report null rather than 0.
       volume24hUsd: ds && liqSourceName !== "honeypot.is" ? round(sorted.reduce((s, p) => s + (num(p.volume?.h24) ?? 0), 0)) : null,
-      pairCount: sorted.length, primaryDex,
+      pairCount, primaryDex,
       topPair: top ? {
         dex: top.dexId ?? null, pairAddress: top.pairAddress ?? null,
         quoteSymbol: (top.baseToken?.address?.toLowerCase() === addr ? top.quoteToken?.symbol : top.baseToken?.symbol) ?? null,
         url: top.url ?? null,
         createdAt: createdMs !== null ? new Date(createdMs).toISOString() : null,
         ageDays: createdMs !== null ? round((Date.now() - createdMs) / 86400000, 1) : null,
-      } : h?.pair?.pair ? { dex: h.pair.pair.type ?? null, pairAddress: h.pair.pair.address ?? null, quoteSymbol: null, url: null, createdAt: createdMs !== null ? new Date(createdMs).toISOString() : null, ageDays: createdMs !== null ? round((Date.now() - createdMs) / 86400000, 1) : null } : null,
+      } : (gpTopPair ?? (h?.pair?.pair ? { dex: h.pair.pair.type ?? null, pairAddress: h.pair.pair.address ?? null, quoteSymbol: null, url: null, createdAt: createdMs !== null ? new Date(createdMs).toISOString() : null, ageDays: createdMs !== null ? round((Date.now() - createdMs) / 86400000, 1) : null } : null)),
       lpHolderCount: num(g?.lp_holder_count), lpLockedOrBurnedPct: round(lpLocked), source: liqSource,
     },
     holders: {
