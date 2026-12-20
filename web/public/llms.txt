@@ -131,3 +131,8 @@ Input: { sender: string, tokenIn: string, tokenOut: string, amount: string, slip
 - CAUTION: risks such as high holder concentration or mutable metadata
 - BLOCK: critical risk such as an active Token-2022 permanent delegate
 Verdicts are risk signals, not financial advice.
+
+## Pages
+- [Compare: Viper402 vs GoPlus, RugCheck and Honeypot.is](https://viper402.dev/compare): how Viper402 compares with calling raw token-security APIs directly.
+- [FAQ](https://viper402.dev/faq): answers for developers and AI agents about x402 billing, Solana and Base parity, verdicts, MCP and pricing.
+- [Changelog](https://viper402.dev/changelog): dated release history of the API, MCP server and SDK.

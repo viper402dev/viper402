@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Viper402 FAQ — x402 Pay-per-Call Solana + Base Token Safety for AI Agents</title>
+  <meta name="description" content="Answers about Viper402: x402 V2 pay-per-call USDC billing, Solana and Base parity, Token-2022 trap checks, Base honeypot and liquidity checks, SAFE / CAUTION / BLOCK verdicts, the viper402-mcp MCP server and viper402-sdk.">
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
+  <meta name="theme-color" content="#07090F">
+  <meta name="color-scheme" content="dark">
+  <meta name="application-name" content="Viper402">
+  <link rel="canonical" href="https://viper402.dev/faq">
+
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Viper402">
+  <meta property="og:url" content="https://viper402.dev/faq">
+  <meta property="og:title" content="Viper402 FAQ — x402 Pay-per-Call Solana + Base Token Safety for AI Agents">
+  <meta property="og:description" content="Answers about Viper402: x402 V2 pay-per-call USDC billing, Solana and Base parity, Token-2022 trap checks, Base honeypot and liquidity checks, SAFE / CAUTION / BLOCK verdicts, the viper402-mcp MCP server and viper402-sdk.">
+  <meta property="og:image" content="https://viper402.dev/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:locale" content="en_US">
+
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Viper402 FAQ — x402 Pay-per-Call Solana + Base Token Safety for AI Agents">
+  <meta name="twitter:description" content="Answers about Viper402: x402 V2 pay-per-call USDC billing, Solana and Base parity, Token-2022 trap checks, Base honeypot and liquidity checks, SAFE / CAUTION / BLOCK verdicts, the viper402-mcp MCP server and viper402-sdk.">
+  <meta name="twitter:image" content="https://viper402.dev/og-image.png">
+
+  <link rel="icon" href="/favicon.ico" sizes="48x48">
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="/favicon.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+  <link rel="manifest" href="/site.webmanifest">
+  <link rel="preload" href="/assets/fonts/space-grotesk.woff" as="font" type="font/woff" crossorigin>
+  <link rel="stylesheet" href="/styles.css?v=20261220">
+
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": "https://viper402.dev/#organization",
+      "name": "Viper402",
+      "url": "https://viper402.dev/",
+      "logo": {
+        "@type": "ImageObject",
+        "url": "https://viper402.dev/logo.webp",
+        "width": 512,
+        "height": 512
+      }
+    },
+    {
+      "@type": "FAQPage",
+      "@id": "https://viper402.dev/faq#webpage",
+      "url": "https://viper402.dev/faq",
+      "name": "Viper402 FAQ",
+      "description": "Frequently asked questions about Viper402 for developers and AI agents.",
+      "publisher": {
+        "@id": "https://viper402.dev/#organization"
+      },
+      "inLanguage": "en",
+      "dateModified": "2026-12-20",
+      "breadcrumb": {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "Viper402",
+            "item": "https://viper402.dev/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "FAQ",
+            "item": "https://viper402.dev/faq"
+          }
+        ]
+      },
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "What is Viper402?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Viper402 is a pay-per-call pre-trade safety, pre-sign transaction firewall and swap-routing API for autonomous Solana and Base trading agents, with a native MCP server. It checks a token before an agent buys it and returns a SAFE, CAUTION or BLOCK verdict with a 0–100 risk score and named flags."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "How does x402 V2 pay-per-call work?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "x402 is an open protocol that uses the HTTP 402 Payment Required status so software, including AI agents, can pay for an API call inline. When a paid Viper402 call arrives without payment, the API answers 402 with the price and accepted payment options; the client pays in USDC on Solana or Base and retries with the payment, and the call is served."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Do I need an account or API key?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "No. Viper402 has no accounts and no API keys. Paid calls are paid per request in USDC through x402 V2. For development and testing there is an opt-in free tier of 15 calls per day per IP, requested with the header X-Viper402-Free-Tier: 1 or the query parameter ?free=1."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "How much does Viper402 cost?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Each call is priced per endpoint: preflight $0.01, build-safe-swap $0.015, simulate-tx $0.02, holder-risk $0.025 and batch-preflight $0.04 USDC, with the same prices for the matching Base endpoints. The discovery catalog at api.viper402.dev/.well-known/x402 lists current prices."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Does Viper402 support Solana and Base equally?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Yes. Viper402 offers 1:1 parity: preflight, batch-preflight, holder-risk, simulate-tx and build-safe-swap exist on both Solana and Base and return the same verdict format. Base requests use ERC-20 contract addresses; Solana requests use mint addresses."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Which Solana Token-2022 traps does Viper402 detect?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Viper402 reads Token-2022 mint extensions such as PermanentDelegate (a delegate that can move or burn tokens from any holder), TransferHook (custom logic on every transfer that can block sells), TransferFeeConfig (a fee on transfers) and MintCloseAuthority, plus mint and freeze authority and mutable metadata. A permanent delegate triggers a BLOCK verdict."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "How does Viper402 check Base tokens for honeypots and liquidity?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Base preflight combines GoPlus token-security data, honeypot and buy/sell tax data, and DEX liquidity, and verifies canonical bridged tokens on-chain against the Base L2StandardBridge so legitimate bridged assets are not falsely blocked. If liquidity cannot be verified from any source, the result is flagged LIQUIDITY_UNKNOWN as CAUTION rather than reported as zero liquidity."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "What do the SAFE, CAUTION and BLOCK verdicts mean?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "SAFE means no major risk flags were found. CAUTION means risks such as high holder concentration or mutable metadata were found, and the agent should size down or add checks. BLOCK means a critical risk such as an active permanent delegate was found, and build-safe-swap refuses BLOCK tokens with HTTP 422. Verdicts are risk signals, not financial advice."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "What is the pre-sign transaction firewall?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "The simulate-tx endpoint takes the transaction an agent is about to sign, decodes it (legacy or v0, with address lookup tables resolved), flags wallet-drainer and takeover patterns such as System Assign, SPL SetAuthority or delegate approvals, and simulates it to show the signer's balance changes. Any simulation error returns BLOCK."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "How do I use Viper402 from an MCP client or TypeScript?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Use viper402-mcp, which exposes all ten tools over stdio and is also available as a hosted Streamable HTTP endpoint, or use the viper402-sdk TypeScript client. Any agent that speaks HTTP can also call the REST endpoints directly."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Is Viper402 custodial?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "No. Viper402 is non-custodial. build-safe-swap returns an unsigned transaction that your agent signs and submits itself, and no private key is stored on the server."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "How do I contact Viper402?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Email dev@viper402.dev. The machine-readable discovery catalog is at https://api.viper402.dev/.well-known/x402."
+          }
+        }
+      ]
+    }
+  ]
+}
+  </script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="nav" id="top">
+    <div class="wrap nav-inner">
+      <a class="brand" href="/" aria-label="Viper402 home">
+        <img src="/logo.webp" alt="Viper402 emblem: cybernetic viper head in neon emerald and violet" width="40" height="40" decoding="async">
+        <span class="wordmark">VIPER<span>402</span></span>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="/#checker">Live Token Checker</a>
+        <a href="/#endpoints">Endpoints</a>
+        <a href="/#mcp">MCP Server</a>
+        <a href="/#pricing">x402 Pricing</a>
+        <a href="/compare">Compare</a>
+        <a href="/faq" aria-current="page">FAQ</a>
+        <a href="/changelog">Changelog</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="subpage">
+    <div class="wrap narrow doc">
+      <p class="crumbs"><a href="/">Viper402</a> / FAQ</p>
+      <h1>Viper402 FAQ for developers and AI agents</h1>
+      <p class="lede-answer">Answers for developers and AI agents integrating Viper402 on Solana and Base.</p>
+      <div class="faq-list">
+        <div class="faq-item" id="q1">
+          <h2>What is Viper402?</h2>
+          <p>Viper402 is a pay-per-call pre-trade safety, pre-sign transaction firewall and swap-routing API for autonomous Solana and Base trading agents, with a native MCP server. It checks a token before an agent buys it and returns a SAFE, CAUTION or BLOCK verdict with a 0–100 risk score and named flags.</p>
+        </div>
+        <div class="faq-item" id="q2">
+          <h2>How does x402 V2 pay-per-call work?</h2>
+          <p>x402 is an open protocol that uses the HTTP 402 Payment Required status so software, including AI agents, can pay for an API call inline. When a paid Viper402 call arrives without payment, the API answers 402 with the price and accepted payment options; the client pays in USDC on Solana or Base and retries with the payment, and the call is served.</p>
+        </div>
+        <div class="faq-item" id="q3">
+          <h2>Do I need an account or API key?</h2>
+          <p>No. Viper402 has no accounts and no API keys. Paid calls are paid per request in USDC through x402 V2. For development and testing there is an opt-in free tier of 15 calls per day per IP, requested with the header X-Viper402-Free-Tier: 1 or the query parameter ?free=1.</p>
+        </div>
+        <div class="faq-item" id="q4">
+          <h2>How much does Viper402 cost?</h2>
+          <p>Each call is priced per endpoint: preflight $0.01, build-safe-swap $0.015, simulate-tx $0.02, holder-risk $0.025 and batch-preflight $0.04 USDC, with the same prices for the matching Base endpoints. The discovery catalog at api.viper402.dev/.well-known/x402 lists current prices.</p>
+        </div>
+        <div class="faq-item" id="q5">
+          <h2>Does Viper402 support Solana and Base equally?</h2>
+          <p>Yes. Viper402 offers 1:1 parity: preflight, batch-preflight, holder-risk, simulate-tx and build-safe-swap exist on both Solana and Base and return the same verdict format. Base requests use ERC-20 contract addresses; Solana requests use mint addresses.</p>
+        </div>
+        <div class="faq-item" id="q6">
+          <h2>Which Solana Token-2022 traps does Viper402 detect?</h2>
+          <p>Viper402 reads Token-2022 mint extensions such as PermanentDelegate (a delegate that can move or burn tokens from any holder), TransferHook (custom logic on every transfer that can block sells), TransferFeeConfig (a fee on transfers) and MintCloseAuthority, plus mint and freeze authority and mutable metadata. A permanent delegate triggers a BLOCK verdict.</p>
+        </div>
+        <div class="faq-item" id="q7">
+          <h2>How does Viper402 check Base tokens for honeypots and liquidity?</h2>
+          <p>Base preflight combines GoPlus token-security data, honeypot and buy/sell tax data, and DEX liquidity, and verifies canonical bridged tokens on-chain against the Base L2StandardBridge so legitimate bridged assets are not falsely blocked. If liquidity cannot be verified from any source, the result is flagged LIQUIDITY_UNKNOWN as CAUTION rather than reported as zero liquidity.</p>
+        </div>
+        <div class="faq-item" id="q8">
+          <h2>What do the SAFE, CAUTION and BLOCK verdicts mean?</h2>
+          <p>SAFE means no major risk flags were found. CAUTION means risks such as high holder concentration or mutable metadata were found, and the agent should size down or add checks. BLOCK means a critical risk such as an active permanent delegate was found, and build-safe-swap refuses BLOCK tokens with HTTP 422. Verdicts are risk signals, not financial advice.</p>
+        </div>
+        <div class="faq-item" id="q9">
+          <h2>What is the pre-sign transaction firewall?</h2>
+          <p>The simulate-tx endpoint takes the transaction an agent is about to sign, decodes it (legacy or v0, with address lookup tables resolved), flags wallet-drainer and takeover patterns such as System Assign, SPL SetAuthority or delegate approvals, and simulates it to show the signer&#x27;s balance changes. Any simulation error returns BLOCK.</p>
+        </div>
+        <div class="faq-item" id="q10">
+          <h2>How do I use Viper402 from an MCP client or TypeScript?</h2>
+          <p>Use viper402-mcp, which exposes all ten tools over stdio and is also available as a hosted Streamable HTTP endpoint, or use the viper402-sdk TypeScript client. Any agent that speaks HTTP can also call the REST endpoints directly.</p>
+        </div>
+        <div class="faq-item" id="q11">
+          <h2>Is Viper402 custodial?</h2>
+          <p>No. Viper402 is non-custodial. build-safe-swap returns an unsigned transaction that your agent signs and submits itself, and no private key is stored on the server.</p>
+        </div>
+        <div class="faq-item" id="q12">
+          <h2>How do I contact Viper402?</h2>
+          <p>Email dev@viper402.dev. The machine-readable discovery catalog is at https://api.viper402.dev/.well-known/x402.</p>
+        </div>
+      </div>
+      <p>See also: <a href="/compare">Viper402 vs GoPlus, RugCheck and Honeypot.is</a> · <a href="/changelog">Changelog</a></p>
+
+      <nav class="subnav" aria-label="More Viper402 pages">
+        <a href="/">Home</a>
+        <a href="/compare">Compare</a>
+        <a href="/faq" aria-current="page">FAQ</a>
+        <a href="/changelog">Changelog</a>
+        <a href="/llms.txt">llms.txt</a>
+      </nav>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <div class="wrap footer-inner">
+      <div class="footer-brand">
+        <img src="/logo.webp" alt="Viper402 emblem" width="32" height="32" loading="lazy" decoding="async">
+        <span class="wordmark">VIPER<span>402</span></span>
+      </div>
+      <nav aria-label="Footer">
+        <a href="/compare">Compare</a>
+        <a href="/faq">FAQ</a>
+        <a href="/changelog">Changelog</a>
+        <a href="https://api.viper402.dev/health" target="_blank" rel="noopener">API health</a>
+        <a href="https://api.viper402.dev/.well-known/x402" target="_blank" rel="noopener">x402 catalog</a>
+        <a href="/llms.txt">llms.txt</a>
+        <a href="/sitemap.xml">sitemap.xml</a>
+      </nav>
+      <p class="fine">© 2026 Viper402 · Solana &amp; Base pre-trade safety for autonomous agents. Risk signals, not financial advice.</p>
+    </div>
+  </footer>
+</body>
+</html>

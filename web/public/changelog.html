@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Viper402 Changelog — Release History for the Solana + Base Safety API, MCP &amp; SDK</title>
+  <meta name="description" content="Viper402 release history: Base liquidity fallback and bridge fixes, 1:1 Base parity endpoints, hosted MCP, viper402-mcp and viper402-sdk releases, and the launch of the x402 Solana safety API.">
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
+  <meta name="theme-color" content="#07090F">
+  <meta name="color-scheme" content="dark">
+  <meta name="application-name" content="Viper402">
+  <link rel="canonical" href="https://viper402.dev/changelog">
+
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Viper402">
+  <meta property="og:url" content="https://viper402.dev/changelog">
+  <meta property="og:title" content="Viper402 Changelog — Release History for the Solana + Base Safety API, MCP &amp; SDK">
+  <meta property="og:description" content="Viper402 release history: Base liquidity fallback and bridge fixes, 1:1 Base parity endpoints, hosted MCP, viper402-mcp and viper402-sdk releases, and the launch of the x402 Solana safety API.">
+  <meta property="og:image" content="https://viper402.dev/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:locale" content="en_US">
+
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Viper402 Changelog — Release History for the Solana + Base Safety API, MCP &amp; SDK">
+  <meta name="twitter:description" content="Viper402 release history: Base liquidity fallback and bridge fixes, 1:1 Base parity endpoints, hosted MCP, viper402-mcp and viper402-sdk releases, and the launch of the x402 Solana safety API.">
+  <meta name="twitter:image" content="https://viper402.dev/og-image.png">
+
+  <link rel="icon" href="/favicon.ico" sizes="48x48">
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="/favicon.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+  <link rel="manifest" href="/site.webmanifest">
+  <link rel="preload" href="/assets/fonts/space-grotesk.woff" as="font" type="font/woff" crossorigin>
+  <link rel="stylesheet" href="/styles.css?v=20261220">
+
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": "https://viper402.dev/#organization",
+      "name": "Viper402",
+      "url": "https://viper402.dev/",
+      "logo": {
+        "@type": "ImageObject",
+        "url": "https://viper402.dev/logo.webp",
+        "width": 512,
+        "height": 512
+      }
+    },
+    {
+      "@type": [
+        "SoftwareApplication",
+        "WebAPI"
+      ],
+      "@id": "https://viper402.dev/#api",
+      "name": "Viper402",
+      "url": "https://viper402.dev/",
+      "applicationCategory": "DeveloperApplication",
+      "operatingSystem": "Cloudflare Workers (HTTP API), Node.js (MCP server)",
+      "description": "Pay-per-call pre-trade safety, pre-sign transaction firewall and swap-routing API for autonomous Solana and Base trading agents, with a native MCP server (viper402-mcp). Payments use x402 V2 in USDC on Solana or Base.",
+      "provider": {
+        "@id": "https://viper402.dev/#organization"
+      }
+    },
+    {
+      "@type": "WebPage",
+      "@id": "https://viper402.dev/changelog#webpage",
+      "url": "https://viper402.dev/changelog",
+      "name": "Viper402 Changelog",
+      "description": "Release history of the Viper402 Solana and Base pre-trade safety API, MCP server and SDK.",
+      "about": {
+        "@id": "https://viper402.dev/#api"
+      },
+      "publisher": {
+        "@id": "https://viper402.dev/#organization"
+      },
+      "dateModified": "2026-12-20",
+      "inLanguage": "en",
+      "breadcrumb": {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "Viper402",
+            "item": "https://viper402.dev/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "Changelog",
+            "item": "https://viper402.dev/changelog"
+          }
+        ]
+      }
+    }
+  ]
+}
+  </script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="nav" id="top">
+    <div class="wrap nav-inner">
+      <a class="brand" href="/" aria-label="Viper402 home">
+        <img src="/logo.webp" alt="Viper402 emblem: cybernetic viper head in neon emerald and violet" width="40" height="40" decoding="async">
+        <span class="wordmark">VIPER<span>402</span></span>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="/#checker">Live Token Checker</a>
+        <a href="/#endpoints">Endpoints</a>
+        <a href="/#mcp">MCP Server</a>
+        <a href="/#pricing">x402 Pricing</a>
+        <a href="/compare">Compare</a>
+        <a href="/faq">FAQ</a>
+        <a href="/changelog" aria-current="page">Changelog</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="subpage">
+    <div class="wrap narrow doc">
+      <p class="crumbs"><a href="/">Viper402</a> / Changelog</p>
+      <h1>Viper402 changelog</h1>
+      <p class="lede-answer">What shipped in Viper402, newest first. Dates come from the project's commit history.</p>
+      <div class="changelog">
+        <article class="cl-day">
+          <h2><time datetime="2026-12-20">December 20, 2026</time></h2>
+          <ul>
+            <li><b>Base liquidity fallback.</b> When DexScreener throttles requests and fallback sources return empty results, Base preflight now reports <code>LIQUIDITY_UNKNOWN</code> (CAUTION) instead of a false <code>NO_LIQUIDITY</code> BLOCK. GoPlus liquidity data was added as an extra fallback.</li>
+            <li><b>Liquidity cross-check.</b> When liquidity comes from the Honeypot.is fallback, it is cross-checked against GoPlus liquidity and the larger value is kept, so Uniswap V4 tokens are no longer tripped by small dust pairs.</li>
+            <li><b>Base bridge verification fix.</b> The Base Standard Bridge check now uses the configured Base RPC with public fallbacks, so verified bridged tokens such as VIRTUAL are correctly downgraded from BLOCK to CAUTION.</li>
+            <li><b>Website.</b> Added the <a href="/compare">comparison</a>, <a href="/faq">FAQ</a> and changelog pages.</li>
+          </ul>
+        </article>
+        <article class="cl-day">
+          <h2><time datetime="2026-12-18">December 18, 2026</time></h2>
+          <ul>
+            <li><b>Base 1:1 parity.</b> Added Base versions of batch-preflight, holder-risk, simulate-tx and build-safe-swap, for 10 paid endpoints (5 Solana + 5 Base).</li>
+            <li><b>MCP and SDK.</b> Released <code>viper402-mcp</code> 0.6.0 and <code>viper402-sdk</code> 0.5.0 with all 10 tools.</li>
+            <li><b>Hosted MCP.</b> Added a hosted Streamable HTTP MCP endpoint at <code>https://api.viper402.dev/mcp</code>.</li>
+            <li><b>Live token checker.</b> Added a live token checker on viper402.dev for Solana and Base preflight.</li>
+            <li><b>x402.</b> Base USDC is advertised first in the payment options on paid routes when Base payments are configured, with Solana USDC second.</li>
+            <li><b>Examples.</b> Added examples for Coinbase AgentKit (all 10 tools) and the GOAT SDK.</li>
+          </ul>
+        </article>
+        <article class="cl-day">
+          <h2><time datetime="2026-12-17">December 17, 2026</time></h2>
+          <ul>
+            <li><b>Base USDC payments.</b> All paid x402 endpoints accept Base USDC alongside Solana USDC.</li>
+            <li><b>Base preflight.</b> Added Base ERC-20 pre-trade safety preflight (<code>POST /v1/base/preflight</code>, $0.01).</li>
+            <li><b>Bridged tokens.</b> Verified Base Standard Bridge tokens have bridge mint and burn powers downgraded to CAUTION; known multisig, vesting and protocol holdings are labelled in holder concentration.</li>
+            <li><b>Examples.</b> Added Solana Agent Kit, Vercel AI SDK, LangChain and ElizaOS examples.</li>
+          </ul>
+        </article>
+        <article class="cl-day">
+          <h2><time datetime="2026-12-16">December 16, 2026</time></h2>
+          <ul>
+            <li><b>Launch.</b> Viper402 launched as an x402 Solana pre-trade safety and swap-routing API with an MCP server.</li>
+            <li><b>Batch preflight.</b> Added <code>POST /v1/batch-preflight</code> ($0.04, up to 10 mints).</li>
+            <li><b>Holder risk.</b> Added <code>POST /v1/holder-risk</code> ($0.025) with top-holder, whale and LP concentration.</li>
+            <li><b>Transaction firewall.</b> Added <code>POST /v1/simulate-tx</code> ($0.02), a fail-closed pre-sign Solana transaction firewall.</li>
+            <li><b>SDK and MCP.</b> Released <code>viper402-sdk</code> and <code>viper402-mcp</code>; published to the official MCP Registry.</li>
+            <li><b>Fixes.</b> Fixed a false BLOCK on native wrapped SOL, and allowlisted verified LST mint authorities (mSOL, jitoSOL, bSOL).</li>
+          </ul>
+        </article>
+      </div>
+      <p>See also: <a href="/faq">FAQ</a> · <a href="/compare">Compare</a></p>
+
+      <nav class="subnav" aria-label="More Viper402 pages">
+        <a href="/">Home</a>
+        <a href="/compare">Compare</a>
+        <a href="/faq">FAQ</a>
+        <a href="/changelog" aria-current="page">Changelog</a>
+        <a href="/llms.txt">llms.txt</a>
+      </nav>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <div class="wrap footer-inner">
+      <div class="footer-brand">
+        <img src="/logo.webp" alt="Viper402 emblem" width="32" height="32" loading="lazy" decoding="async">
+        <span class="wordmark">VIPER<span>402</span></span>
+      </div>
+      <nav aria-label="Footer">
+        <a href="/compare">Compare</a>
+        <a href="/faq">FAQ</a>
+        <a href="/changelog">Changelog</a>
+        <a href="https://api.viper402.dev/health" target="_blank" rel="noopener">API health</a>
+        <a href="https://api.viper402.dev/.well-known/x402" target="_blank" rel="noopener">x402 catalog</a>
+        <a href="/llms.txt">llms.txt</a>
+        <a href="/sitemap.xml">sitemap.xml</a>
+      </nav>
+      <p class="fine">© 2026 Viper402 · Solana &amp; Base pre-trade safety for autonomous agents. Risk signals, not financial advice.</p>
+    </div>
+  </footer>
+</body>
+</html>

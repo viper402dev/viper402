@@ -369,3 +369,39 @@ pre code{font-size:inherit;color:inherit}
 .footer-badges .badge-cdp .dot{background:var(--green);box-shadow:0 0 8px var(--green)}
 .sb-bazaar{color:var(--green)}
 .card-head h3 .tag-sol{background:linear-gradient(90deg,#9945FF,#C39BFF);color:#0B0414}
+
+/* ---- AEO/GEO subpages: /compare, /faq, /changelog ---- */
+.subpage{padding:56px 0 20px}
+.subpage h1{font-size:clamp(1.7rem,3.6vw,2.8rem);max-width:26ch}
+.doc h2{font-size:clamp(1.2rem,2.2vw,1.6rem);margin:44px 0 12px;scroll-margin-top:90px}
+.doc p,.doc li{color:#B9C4D6}
+.doc p{margin:0 0 14px;max-width:84ch}
+.doc ul,.doc ol{padding-left:22px;margin:0 0 16px}
+.doc li{margin:0 0 6px}
+.doc strong{color:var(--text)}
+.doc a{overflow-wrap:anywhere}
+.crumbs{font-family:var(--mono);font-size:.8rem;color:var(--dim);margin:0 0 18px}
+.crumbs a{color:var(--muted)}
+.lede-answer{font-size:1.08rem;border-left:3px solid var(--green);padding:2px 0 2px 18px;margin:0 0 26px;max-width:82ch}
+.cmp-wrap{overflow-x:auto;margin:18px 0 10px;border:1px solid var(--line);border-radius:14px;background:rgba(255,255,255,.02)}
+.cmp{width:100%;min-width:820px;border-collapse:collapse;font-size:.88rem}
+.cmp caption{text-align:left;padding:10px 14px;color:var(--dim);font-size:.8rem;caption-side:bottom}
+.cmp th,.cmp td{padding:10px 13px;border-bottom:1px solid var(--line);vertical-align:top;text-align:left;color:#B9C4D6}
+.cmp thead th{color:var(--text);font-weight:600;background:rgba(153,69,255,.08)}
+.cmp tbody th{color:var(--text);font-weight:600}
+.cmp td.v{color:var(--text);background:rgba(20,241,149,.04)}
+.cmp tr:last-child th,.cmp tr:last-child td{border-bottom:0}
+.faq-list{display:grid;gap:12px;margin-top:10px}
+.faq-item{background:rgba(255,255,255,.025);border:1px solid var(--line);border-radius:14px;padding:18px 22px}
+.faq-item h2{font-family:var(--sans);font-size:1.08rem;font-weight:600;margin:0 0 8px;line-height:1.4}
+.faq-item p{margin:0;color:#B9C4D6}
+.changelog{display:grid;gap:22px;margin-top:18px}
+.cl-day{border-left:2px solid var(--line2);padding:2px 0 2px 22px}
+.cl-day h2{font-size:1.2rem;margin:0 0 10px}
+.cl-day time{color:var(--green);font-family:var(--mono);font-size:.95rem}
+.cl-day ul{list-style:disc;padding-left:20px;margin:0;display:grid;gap:8px}
+.cl-day li b{color:var(--text);font-weight:600}
+.subnav{display:flex;flex-wrap:wrap;gap:10px;margin:44px 0 0;padding-top:22px;border-top:1px solid var(--line)}
+.subnav a{border:1px solid var(--line);border-radius:999px;padding:6px 14px;color:var(--muted);font-size:.9rem}
+.subnav a:hover{color:var(--text);border-color:var(--line2);text-decoration:none}
+.subnav a[aria-current="page"]{color:var(--green);border-color:rgba(20,241,149,.4)}
