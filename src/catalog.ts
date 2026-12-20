@@ -801,7 +801,7 @@ export function openApiDocument(config: Config) {
     info: {
       title: config.serviceName,
       version: VERSION,
-      contact: { name: "Viper402", url: "https://viper402.dev", email: "hustle0x+viper402@mail.grokbot.com" },
+      contact: { name: "Viper402", url: "https://viper402.dev", email: "dev@viper402.dev" },
       description:
         "Headless pre-trade safety & swap-routing intelligence for autonomous Solana and Base trading agents. " + (config.basePayTo ? "Pay per call in USDC on Solana or Base via x402 V2." : "Pay per call in USDC on Solana via x402 V2.") + " No accounts, no API keys.",
       "x-guidance":
