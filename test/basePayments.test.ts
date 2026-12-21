@@ -83,10 +83,11 @@ test("discovery: /health and /.well-known/x402 list both payment networks; versi
   const get = (p: string) => app.fetch(new Request("https://api.viper402.dev" + p), mkEnv(), ctx);
   const h = (await (await get("/health")).json()) as { version: string; paymentNetworks: { network: string; payTo: string }[] };
   assert.equal(h.version, "1.5.0");
-  assert.deepEqual(h.paymentNetworks.map((n) => [n.network, n.payTo]), [[SOL_NET, SOL_PAY_TO], [BASE_NET, BASE_PAY_TO]]);
+  // Updated: payment networks are listed Base first, matching the live 402 accepts[] order.
+  assert.deepEqual(h.paymentNetworks.map((n) => [n.network, n.payTo]), [[BASE_NET, BASE_PAY_TO], [SOL_NET, SOL_PAY_TO]]);
   const wk = (await (await get("/.well-known/x402")).json()) as { payment: { network: string; networks: { network: string }[] } };
-  assert.equal(wk.payment.network, SOL_NET);
-  assert.deepEqual(wk.payment.networks.map((n) => n.network), [SOL_NET, BASE_NET]);
+  assert.equal(wk.payment.network, BASE_NET);
+  assert.deepEqual(wk.payment.networks.map((n) => n.network), [BASE_NET, SOL_NET]);
 });
 
 // ---------- Base payment verification / settlement routing (facilitator mocked) ----------
@@ -130,16 +131,19 @@ test("x402 Base: PAYMENT-SIGNATURE for eip155:8453 is verified against the Base 
   const { header } = await basePaymentHeader("/v1/holder-risk", { mint: "not-a-mint" });
   const m = mockFacilitator();
   try {
-    const r = await post("/v1/holder-risk", { mint: "not-a-mint" }, { "PAYMENT-SIGNATURE": header });
-    // Invalid mint => handler 400, so the verified payment must NOT be settled (fail-closed, not charged).
-    assert.equal(r.status, 400);
+    // Updated: an invalid mint sent with a payment is now rejected with 400 BEFORE payment verification,
+    // so the facilitator is never called (previously it was verified and then rejected by the handler).
+    const bad = await post("/v1/holder-risk", { mint: "not-a-mint" }, { "PAYMENT-SIGNATURE": header });
+    assert.equal(bad.status, 400);
+    assert.equal(m.calls.length, 0, "facilitator not called for an invalid payload");
+    // Valid body: the Base payment is verified against the Base requirement.
+    const r = await post("/v1/holder-risk", { mint: MINT }, { "PAYMENT-SIGNATURE": header });
     const verify = m.calls.filter((c) => c.url.endsWith("/verify"));
     assert.equal(verify.length, 1, "facilitator /verify called once");
     const reqs = verify[0].body.paymentRequirements as Accept;
     assert.equal(reqs.network, BASE_NET);
     assert.equal(reqs.payTo, BASE_PAY_TO);
     assert.equal(reqs.amount, "25000");
-    assert.equal(m.calls.filter((c) => c.url.endsWith("/settle")).length, 0, "no settlement on 4xx");
     assert.equal(r.headers.get("PAYMENT-RESPONSE"), null);
   } finally { m.restore(); }
 });

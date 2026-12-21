@@ -719,6 +719,8 @@ export function discoveryDocument(config: Config) {
     },
   ];
   return {
+    // "version" is the discovery manifest format version (x402scan document schema v1); "x402Version" is the
+    // x402 payment protocol version. They are intentionally different; do not change "version" to 2.
     version: 1,
     x402Version: 2,
     name: config.serviceName,
@@ -727,16 +729,18 @@ export function discoveryDocument(config: Config) {
     resources: endpoints.map((e) => e.resource),
     payment: {
       scheme: "exact",
-      network: config.network,
-      asset: config.usdcMint,
+      // Primary rail = accepts[0] of the live PAYMENT-REQUIRED challenge: Base USDC when BASE_PAY_TO is set.
+      network: config.basePayTo ? BASE_MAINNET : config.network,
+      asset: config.basePayTo ? BASE_USDC : config.usdcMint,
       assetSymbol: "USDC",
-      payTo: config.payTo || null,
+      payTo: (config.basePayTo || config.payTo) || null,
       facilitator: config.facilitatorUrls[0],
       ...(config.facilitatorUrls.length > 1 ? { facilitators: config.facilitatorUrls } : {}),
-      // All accepted payment rails (Solana USDC first, then Base USDC when BASE_PAY_TO is configured).
+      // All accepted payment rails, in the same order as the live PAYMENT-REQUIRED accepts[] array
+      // (Base USDC first when BASE_PAY_TO is configured, then Solana USDC).
       networks: [
-        { network: config.network, asset: config.usdcMint, assetSymbol: "USDC", payTo: config.payTo || null },
         ...(config.basePayTo ? [{ network: BASE_MAINNET, asset: BASE_USDC, assetSymbol: "USDC", payTo: config.basePayTo }] : []),
+        { network: config.network, asset: config.usdcMint, assetSymbol: "USDC", payTo: config.payTo || null },
       ],
       paymentHeader: "PAYMENT-SIGNATURE",
       paymentRequiredHeader: "PAYMENT-REQUIRED",
@@ -750,7 +754,7 @@ export function discoveryDocument(config: Config) {
       default: "Unpaid /v1/* requests without the opt-in return HTTP 402 with the x402 V2 PAYMENT-REQUIRED challenge.",
     },
     endpoints,
-    free: [{ resource: base + "/health", method: "GET" }, { resource: base + "/.well-known/x402", method: "GET" }],
+    free: [{ resource: base + "/health", method: "GET" }, { resource: base + "/.well-known/x402", method: "GET" }, { resource: base + "/.well-known/x402.json", method: "GET" }],
     mcp: { package: "viper402-mcp", command: "npx -y viper402-mcp", env: ["VIPER402_API_URL", "SOLANA_PRIVATE_KEY (optional)"] },
   };
 }
@@ -783,6 +787,7 @@ export function openApiDocument(config: Config) {
       summary,
       description,
       tags: ["x402"],
+      security: [{ x402PaymentSignature: [] }],
       "x-payment-info": {
         price: { mode: "fixed", currency: "USD", amount: usd(price) },
         protocols: [{ x402: {} }],
@@ -816,6 +821,17 @@ export function openApiDocument(config: Config) {
         "Machine-readable catalog: GET /.well-known/x402. MCP server: npx -y viper402-mcp.",
     },
     servers: [{ url: base }],
+    components: {
+      securitySchemes: {
+        x402PaymentSignature: {
+          type: "apiKey",
+          in: "header",
+          name: "PAYMENT-SIGNATURE",
+          description:
+            "x402 V2 payment payload: base64-encoded JSON of the signed payment. Call the endpoint without payment to receive HTTP 402 with the challenge in the PAYMENT-REQUIRED header, sign one of its accepts[] entries, and retry with this header (the legacy X-PAYMENT header is also accepted). Invalid request bodies are rejected with HTTP 400 before payment verification or settlement.",
+        },
+      },
+    },
     paths: {
       "/health": free("health", "Health check"),
       "/": free("discovery_root", "x402 discovery catalog"),

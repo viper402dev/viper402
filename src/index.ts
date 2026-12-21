@@ -21,6 +21,7 @@ import { buildBaseSafeSwap } from "./services/baseSwapBuilder.js";
 import { buildSafeSwap, SwapBlockedError } from "./services/swapBuilder.js";
 import { UpstreamError } from "./services/upstream.js";
 import { handleMcp, mcpDiscoveryDocument } from "./mcpHttp.js";
+import { PAID_ROUTE_VALIDATORS } from "./validation.js";
 
 /** True if the header is base64 (standard or URL-safe) decoding to a JSON object. */
 function isWellFormedPaymentHeader(value: string): boolean {
@@ -136,6 +137,8 @@ app.get("/health", (c) => {
 });
 app.get("/", (c) => c.json(discoveryDocument(c.get("cfg"))));
 app.get("/.well-known/x402", (c) => c.json(discoveryDocument(c.get("cfg"))));
+// Alias used by some x402 directories / scanners; identical document.
+app.get("/.well-known/x402.json", (c) => c.json(discoveryDocument(c.get("cfg"))));
 // Hosted Streamable HTTP MCP (stateless). Not under /v1/*, so the x402 paywall never applies here;
 // tools/call uses the IP-based free tier inside the handler (see src/mcpHttp.ts).
 app.all("/mcp", (c) => handleMcp(c));
@@ -147,11 +150,15 @@ app.get("/openapi.json", (c) => c.json(openApiDocument(c.get("cfg"))));
 app.get("/favicon.ico", (c) => c.redirect("https://viper402.dev/favicon-192x192.png", 302));
 
 // ---------- x402 V2 paywall, memoized per config key ----------
-/** Payment rails advertised in 402 challenges: Solana USDC always (when payTo set), Base USDC when BASE_PAY_TO is set. */
+/**
+ * Payment rails advertised in 402 challenges, in the same order as the live PAYMENT-REQUIRED accepts[] array and
+ * /.well-known/x402 payment.networks: Base USDC first when BASE_PAY_TO is set (some directories, e.g. PayAPI
+ * Market, require the Base accept first), then Solana USDC.
+ */
 function paymentNetworks(cfg: Config) {
   const nets: { network: string; asset: string; assetSymbol: string; payTo: string }[] = [];
-  if (cfg.payTo) nets.push({ network: cfg.network, asset: cfg.usdcMint, assetSymbol: "USDC", payTo: cfg.payTo });
   if (cfg.payTo && cfg.basePayTo) nets.push({ network: BASE_MAINNET, asset: BASE_USDC, assetSymbol: "USDC", payTo: cfg.basePayTo });
+  if (cfg.payTo) nets.push({ network: cfg.network, asset: cfg.usdcMint, assetSymbol: "USDC", payTo: cfg.payTo });
   return nets;
 }
 
@@ -318,6 +325,35 @@ function wantsFreeTier(c: { req: { header(n: string): string | undefined; query(
   return isTruthyOptIn(c.req.header("x-viper402-free-tier")) || isTruthyOptIn(c.req.query("free"));
 }
 
+// ---------- pre-payment request validation for paid POST routes ----------
+// Malformed JSON always gets 400 before the 402 challenge. A request that carries a payment
+// (PAYMENT-SIGNATURE, or the legacy X-PAYMENT) is fully schema-validated before the x402 middleware runs, so an
+// invalid payload is never verified or settled. Unpaid requests with a well-formed but schema-invalid body
+// (e.g. POST {}) still get the 402 challenge: discovery probes and x402 clients fetch PAYMENT-REQUIRED that way,
+// and the bazaar extension in the challenge already describes the input schema.
+app.use("/v1/*", async (c, next) => {
+  const validate = c.req.method === "POST" ? PAID_ROUTE_VALIDATORS[new URL(c.req.url).pathname.replace(/\/+$/, "")] : undefined;
+  if (!validate) return next();
+  const raw = await c.req.text();
+  let body: unknown;
+  let parsed = false;
+  if (raw.trim() !== "") {
+    try {
+      body = JSON.parse(raw);
+      parsed = true;
+    } catch {
+      return c.json({ error: "INVALID_REQUEST", message: "Request body is not valid JSON." }, 400);
+    }
+  }
+  const hasPayment = !!(c.req.header("payment-signature") || c.req.header("x-payment"));
+  if (hasPayment) {
+    if (!parsed) return c.json({ error: "INVALID_REQUEST", message: "Request body must be a JSON object." }, 400);
+    const failure = validate(body);
+    if (failure) return c.json(failure, 400);
+  }
+  return next();
+});
+
 app.use("/v1/*", async (c, next) => {
   const cfg = c.get("cfg");
   const paywall = getPaywall(cfg);
@@ -427,7 +463,23 @@ app.post("/v1/base/build-safe-swap", async (c) => {
   return c.json(await buildBaseSafeSwap(c.get("cfg"), body));
 });
 
-app.notFound((c) => c.json({ error: "NOT_FOUND", catalog: new URL(c.req.url).origin + "/.well-known/x402" }, 404));
+// Known routes and the methods they serve (used to answer 405 instead of 404 for unsupported methods).
+const POST_ONLY_ROUTES = new Set(Object.keys(PAID_ROUTE_VALIDATORS));
+const GET_ONLY_ROUTES = new Set(["/", "/health", "/.well-known/x402", "/.well-known/x402.json", "/.well-known/mcp.json", "/.well-known/x402list.txt", "/openapi.json", "/favicon.ico"]);
+
+app.notFound((c) => {
+  const path = new URL(c.req.url).pathname;
+  const norm = path.length > 1 ? path.replace(/\/+$/, "") : path;
+  const method = c.req.method.toUpperCase();
+  let allow: string | null = null;
+  if (POST_ONLY_ROUTES.has(norm) && method !== "POST") allow = "POST, OPTIONS";
+  else if (GET_ONLY_ROUTES.has(norm) && method !== "GET" && method !== "HEAD") allow = "GET, HEAD, OPTIONS";
+  if (allow) {
+    c.header("Allow", allow);
+    return c.json({ error: "METHOD_NOT_ALLOWED", message: method + " is not supported on " + norm + "; allowed: " + allow, allow: allow.split(", ") }, 405);
+  }
+  return c.json({ error: "NOT_FOUND", catalog: new URL(c.req.url).origin + "/.well-known/x402" }, 404);
+});
 
 // Errors return 4xx/5xx; the x402 middleware only settles on 2xx, so failed calls aren't charged.
 app.onError((err, c) => {
