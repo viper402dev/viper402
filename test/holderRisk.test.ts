@@ -413,3 +413,164 @@ test("analyzeHolders: issuer stablecoin (USDC) stays SAFE score 0 even with RugC
   assert.equal(usdc.deployerRisk.flags.length, 0);
   assert.equal(usdc.clusterRisk.flags.length, 0);
 });
+
+// ---------- RugCheck topHolders fallback (free-tier public RPC blocks getTokenLargestAccounts) ----------
+import { runHolderRisk } from "../src/services/holderRisk.js";
+import { loadConfig, withPublicRpcs } from "../src/config.js";
+
+const BONK = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
+const TOKENKEG = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+const POOL_OWNER = "5Q544fKrFoe6tsEbD7S8EmxGTJYAKtTVhAW5Q5pge4j1"; // Raydium Authority V4 (known LP wallet)
+const TA = (i: number) => EOAS[(i + 2) % EOAS.length].slice(0, 40) + "Ab" + i; // token-account-ish valid base58
+
+const rcReport = {
+  creator: EOAS[5],
+  creatorBalance: 20_000_000,
+  creatorTokens: [1, 2, 3],
+  graphInsidersDetected: 0,
+  insiderNetworks: [],
+  rugged: false,
+  risks: [],
+  tokenProgram: TOKENKEG,
+  token: { supply: 1_000_000_000_000_000, decimals: 6, mintAuthority: null, freezeAuthority: null },
+  topHolders: [
+    { address: EOAS[0].slice(0, 41) + "TA1", owner: POOL_OWNER, amount: 300_000_000_000, decimals: 6, pct: 30, uiAmountString: "300000000.000000", insider: false },
+    { address: EOAS[1].slice(0, 41) + "TA2", owner: EOAS[1], amount: 150_000_000_000, decimals: 6, pct: 15, uiAmountString: "150000000.000000", insider: false },
+    { address: EOAS[2].slice(0, 41) + "TA3", owner: EOAS[2], amount: 50_000_000_000, decimals: 6, pct: 5, uiAmountString: "50000000.000000", insider: false },
+    { address: EOAS[3].slice(0, 41) + "TA4", owner: EOAS[3], amount: 10_000_000_000, decimals: 6, pct: 1, uiAmountString: "10000000.000000", insider: true },
+  ],
+  knownAccounts: { [POOL_OWNER]: { name: "Raydium Pool", type: "AMM" } },
+};
+
+interface RpcMockOpts { largest?: "403" | "ok"; accountInfo?: "429" | "ok"; owners?: "403" | "ok"; rugcheck?: "ok" | "fail" | "noholders"; mint?: string }
+
+function mockUpstream(o: RpcMockOpts) {
+  const real = globalThis.fetch;
+  const calls: string[] = [];
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    if (url.includes("api.rugcheck.xyz")) {
+      calls.push("rugcheck");
+      if (o.rugcheck === "fail") return new Response("nope", { status: 503 });
+      if (o.rugcheck === "noholders") return Response.json({ ...rcReport, topHolders: null });
+      return Response.json(rcReport);
+    }
+    const body = JSON.parse(String(init?.body ?? "{}")) as { method: string; params: unknown[]; id: number };
+    calls.push(body.method);
+    const ok = (result: unknown) => Response.json({ jsonrpc: "2.0", id: body.id, result });
+    if (body.method === "getAccountInfo") {
+      if (o.accountInfo === "429") return new Response('{"jsonrpc":"2.0","error":{"code":-32005,"message":"Rate limit exceeded"}}', { status: 429 });
+      return ok({ value: { owner: TOKENKEG, data: { parsed: { type: "mint", info: { supply: "1000000000000000", decimals: 6, mintAuthority: null, freezeAuthority: null } } } } });
+    }
+    if (body.method === "getTokenLargestAccounts") {
+      if (o.largest !== "ok") return new Response('{"jsonrpc":"2.0","error":{"code":-32602,"message":"Request blocked"},"id":2}', { status: 403 });
+      return ok({ value: rcReport.topHolders.map((h) => ({ address: h.address, amount: String(h.amount) })) });
+    }
+    if (body.method === "getMultipleAccounts") {
+      if (o.owners === "403") return new Response("blocked", { status: 403 });
+      const addrs = body.params[0] as string[];
+      const enc = (body.params[1] as { encoding: string }).encoding;
+      if (enc === "jsonParsed") {
+        return ok({ value: addrs.map((a) => { const h = rcReport.topHolders.find((x) => x.address === a); return h ? { owner: TOKENKEG, data: { parsed: { info: { owner: h.owner } } } } : null; }) });
+      }
+      return ok({ value: addrs.map(() => ({ owner: "11111111111111111111111111111111", executable: false })) });
+    }
+    throw new Error("unexpected fetch " + url);
+  }) as typeof fetch;
+  return { calls, restore: () => { globalThis.fetch = real; } };
+}
+
+const freeCfg = (mint: string) => ({ ...withPublicRpcs(loadConfig({ SOLANA_PAY_TO: "3ZgozBEjwvHKdDQPvZicG9Nwzr64iamB6iaZzmm3wfpF", SOLANA_NETWORK: "mainnet", SOLANA_RPC_URL: "https://paid-rpc.example/" } as never)) , _m: mint });
+
+// distinct mints per test to avoid any cross-test cache hits
+const M_A = BONK;
+const M_B = "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN";
+const M_C = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+const M_D = "So11111111111111111111111111111111111111112".replace(/^So/, "So");
+
+test("holder-risk fallback: getTokenLargestAccounts 403 + valid RugCheck report => result from RugCheck topHolders", async () => {
+  const m = mockUpstream({ largest: "403" });
+  try {
+    const r = await runHolderRisk(freeCfg(M_A), { mint: M_A });
+    assert.equal(r.holdersSource, "rugcheck");
+    assert.equal(r.topHolders.length, 4);
+    assert.equal(r.topHolders[0].owner, POOL_OWNER);
+    assert.equal(r.topHolders[0].pct, 30);
+    assert.equal(r.topHolders[0].isPoolOrProgram, true, "known LP wallet classified as pool");
+    assert.equal(r.concentration.top1Pct, 30);
+    assert.equal(r.concentration.top1EoaPct, 15);
+    assert.ok(r.flags.includes("HOLDERS_FROM_RUGCHECK_FALLBACK"));
+    assert.equal(r.deployerRisk.source, "rugcheck");
+    assert.equal(r.deployerRisk.deployerAddress, EOAS[5]);
+    assert.equal(r.deployerRisk.priorTokensDeployed, 3);
+    assert.equal(r.clusterRisk.source, "rugcheck");
+    assert.ok(["SAFE", "CAUTION", "BLOCK"].includes(r.verdict));
+    assert.equal(typeof r.riskScore, "number");
+    assert.equal(r.supply.raw, "1000000000000000");
+  } finally { m.restore(); }
+});
+
+test("holder-risk fallback: getAccountInfo 429 + valid RugCheck report => result from RugCheck token metadata + topHolders", async () => {
+  const m = mockUpstream({ accountInfo: "429", largest: "403" });
+  try {
+    const r = await runHolderRisk(freeCfg(M_B), { mint: M_B });
+    assert.equal(r.holdersSource, "rugcheck");
+    assert.equal(r.supply.decimals, 6);
+    assert.equal(r.topHolders.length, 4);
+    assert.equal(r.deployerRisk.source, "rugcheck");
+    assert.ok(r.clusterRisk);
+  } finally { m.restore(); }
+});
+
+test("holder-risk fallback: owner-program lookup blocked => still returns, uses RugCheck knownAccounts for pool labels", async () => {
+  const m = mockUpstream({ largest: "403", owners: "403" });
+  try {
+    const r = await runHolderRisk(freeCfg("orcaEKTdK7LKz57vaAYr9QeNsVEPfiu6QeMU1kektZE"), { mint: "orcaEKTdK7LKz57vaAYr9QeNsVEPfiu6QeMU1kektZE" });
+    assert.equal(r.holdersSource, "rugcheck");
+    assert.equal(r.topHolders[0].isPoolOrProgram, true);
+    assert.ok(r.flags.includes("OWNER_RESOLUTION_PARTIAL"));
+  } finally { m.restore(); }
+});
+
+test("holder-risk: RPC healthy => on-chain holders, holdersSource rpc (no regression)", async () => {
+  const m = mockUpstream({ largest: "ok" });
+  try {
+    const r = await runHolderRisk(freeCfg("4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R"), { mint: "4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R" });
+    assert.equal(r.holdersSource, "rpc");
+    assert.ok(!r.flags.includes("HOLDERS_FROM_RUGCHECK_FALLBACK"));
+    assert.ok(m.calls.includes("getTokenLargestAccounts"));
+  } finally { m.restore(); }
+});
+
+test("holder-risk fallback: RPC 403 + RugCheck unavailable => throws upstream error (502 as before)", async () => {
+  const m = mockUpstream({ largest: "403", rugcheck: "fail" });
+  try {
+    await assert.rejects(runHolderRisk(freeCfg(M_C), { mint: M_C }), /getTokenLargestAccounts/);
+  } finally { m.restore(); }
+});
+
+test("holder-risk fallback: RPC 403 + RugCheck report without topHolders => throws upstream error", async () => {
+  const m = mockUpstream({ largest: "403", rugcheck: "noholders" });
+  try {
+    await assert.rejects(runHolderRisk(freeCfg("mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So"), { mint: "mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So" }), /getTokenLargestAccounts/);
+  } finally { m.restore(); }
+});
+
+test("holder-risk fallback: route-level free-tier POST /v1/holder-risk?free=1 with RPC 403 => 200", async () => {
+  const m = mockUpstream({ largest: "403" });
+  try {
+    const env = {
+      SOLANA_PAY_TO: "3ZgozBEjwvHKdDQPvZicG9Nwzr64iamB6iaZzmm3wfpF",
+      BASE_PAY_TO: "0x45E1fF583b212444f95bce73aCd1F6ec33EC7FCB",
+      PUBLIC_BASE_URL: "https://api.viper402.dev",
+      SOLANA_NETWORK: "mainnet",
+      RATE_LIMITER: { idFromName: (n: string) => n, get: () => ({ checkAndIncrement: async (l: number) => ({ allowed: true, remaining: l - 1 }) }) },
+    } as never;
+    const res = await app.fetch(new Request("https://api.viper402.dev/v1/holder-risk?free=1", { method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": "203.0.113.77" }, body: JSON.stringify({ mint: "HZ1JovNiVvGrGNiiYvEozEVgZ58xaU3RKwX8eACQBCt3" }) }), env, { waitUntil() {}, passThroughOnException() {} } as never);
+    assert.equal(res.status, 200);
+    const j = (await res.json()) as { holdersSource: string; topHolders: unknown[]; deployerRisk: unknown; clusterRisk: unknown };
+    assert.equal(j.holdersSource, "rugcheck");
+    assert.equal(j.topHolders.length, 4);
+    assert.ok(j.deployerRisk && j.clusterRisk);
+  } finally { m.restore(); }
+});

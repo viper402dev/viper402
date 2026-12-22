@@ -72,6 +72,12 @@ export interface HolderRiskResult {
   clusterRisk: ClusterRisk;
   topHolders: HolderRow[];
   holdersAnalyzed: number;
+  /**
+   * Where the top-holder list came from: "rpc" (getTokenLargestAccounts on the configured Solana RPC, default)
+   * or "rugcheck" (graceful fallback to the RugCheck report's topHolders when the Solana RPC failed, e.g. the
+   * free-tier public RPC blocking getTokenLargestAccounts). Absent on results cached before v1.6.1.
+   */
+  holdersSource?: "rpc" | "rugcheck";
   cached: boolean;
   latencyMs: number;
 }
@@ -175,6 +181,31 @@ export const KNOWN_WALLETS: Record<string, KnownWalletEntry> = {
   "CbU4oSFCk8SVgW23NLvb5BwctvWcZZHfxRD6HudP8gAo": { label: "Jupiter Team Hot Multisig (4/7)", kind: "multisig", category: "multisig", mint: JUP_MINT, source: JUP_ACCOUNTABILITY_URL },
 };
 
+export interface RugCheckKnownAccount {
+  name?: string;
+  type?: string;
+}
+
+/**
+ * Fallback-only refinement: when a holder was classified as a plain EOA / unrecognized PDA (owner program unknown),
+ * use RugCheck's knownAccounts labels (keyed by owner wallet or token account) to recognize AMM pools and lockers.
+ */
+export function classifyWithKnownAccounts(
+  h: ClassifiedHolder,
+  known: Record<string, RugCheckKnownAccount> | null,
+  _mint?: string,
+): ClassifiedHolder {
+  if (!known) return h;
+  if (h.kind !== "eoa" && !(h.kind === "pda" && (h.label ?? "").includes("unrecognized"))) return h;
+  const k = (h.owner ? known[h.owner] : undefined) ?? known[h.tokenAccount];
+  if (!k || typeof k !== "object") return h;
+  const type = String(k.type ?? "").toUpperCase();
+  const name = typeof k.name === "string" && k.name.trim() ? k.name.trim() : null;
+  if (type === "AMM") return { ...h, kind: "lp", category: "lp", label: name ?? "AMM pool" };
+  if (type === "LOCKER") return { ...h, kind: "program", category: "vesting", label: name ?? "Locker" };
+  return h;
+}
+
 export interface RawHolder { tokenAccount: string; amount: bigint; owner: string | null; ownerProgram: string | null; ownerExecutable: boolean; }
 export interface ClassifiedHolder extends RawHolder { kind: HolderKind; category: HolderCategory | null; label: string | null; source?: string; }
 
@@ -227,6 +258,25 @@ export interface RugCheckEnrichment {
   launchpad: string | null;
   lpLockedPct: number | null;
   riskNames: string[];
+  /** Top holders from the same report (used as a fallback when the Solana RPC cannot list largest accounts). */
+  topHolders: RugCheckTopHolder[];
+  /** token.supply / token.decimals from the report, when present. */
+  tokenSupplyRaw: bigint | null;
+  tokenDecimals: number | null;
+  tokenProgram: string | null;
+  mintAuthority: string | null;
+  freezeAuthority: string | null;
+  knownAccounts: Record<string, RugCheckKnownAccount>;
+}
+
+export interface RugCheckTopHolder {
+  address?: string | null;
+  owner?: string | null;
+  amount?: number | string | null;
+  decimals?: number | null;
+  uiAmountString?: string | null;
+  pct?: number | null;
+  insider?: boolean | null;
 }
 
 export interface AnalyzeInput {
@@ -239,6 +289,9 @@ export interface AnalyzeInput {
   holders: RawHolder[];
   ownerResolutionPartial?: boolean;
   rugcheck?: RugCheckEnrichment | null;
+  holdersSource?: "rpc" | "rugcheck";
+  /** RugCheck knownAccounts (pool / locker labels), used to classify holders when owner programs were not resolved on-chain. */
+  knownAccounts?: Record<string, RugCheckKnownAccount> | null;
 }
 
 /** Deterministic metrics + scoring (pure; unit-tested). */
@@ -261,7 +314,9 @@ export function analyzeHolders(inp: AnalyzeInput): Omit<HolderRiskResult, "cache
     else { flags.push("FREEZE_AUTHORITY_ACTIVE"); score += 20; }
   }
 
-  const classified = inp.holders.map((h) => classifyHolder(h, mint)).sort((a, b) => (b.amount > a.amount ? 1 : b.amount < a.amount ? -1 : 0));
+  const classified = inp.holders
+    .map((h) => classifyWithKnownAccounts(classifyHolder(h, mint), inp.knownAccounts ?? null, mint))
+    .sort((a, b) => (b.amount > a.amount ? 1 : b.amount < a.amount ? -1 : 0));
   const div = 10 ** decimals;
   const ui = (amt: bigint) => Number(amt) / div;
   const topHolders: HolderRow[] = classified.slice(0, 10).map((h) => ({
@@ -297,6 +352,7 @@ export function analyzeHolders(inp: AnalyzeInput): Omit<HolderRiskResult, "cache
       deployerRisk: emptyDeployerRisk("onchain"),
       clusterRisk: emptyClusterRisk("unavailable"),
       topHolders: topHolders.map((t) => ({ ...t, pct: 0 })),
+      holdersSource: inp.holdersSource ?? "rpc",
     };
   }
   if (total === 0n) {
@@ -312,6 +368,7 @@ export function analyzeHolders(inp: AnalyzeInput): Omit<HolderRiskResult, "cache
       deployerRisk: emptyDeployerRisk("onchain"),
       clusterRisk: emptyClusterRisk("unavailable"),
       topHolders,
+      holdersSource: inp.holdersSource ?? "rpc",
     };
   }
 
@@ -473,11 +530,12 @@ export function analyzeHolders(inp: AnalyzeInput): Omit<HolderRiskResult, "cache
     score = 0;
   }
   if (inp.ownerResolutionPartial) { flags.push("OWNER_RESOLUTION_PARTIAL"); score += 10; }
+  if (inp.holdersSource === "rugcheck" && !flags.includes("HOLDERS_FROM_RUGCHECK_FALLBACK")) flags.push("HOLDERS_FROM_RUGCHECK_FALLBACK");
 
   score += hard.length * 50;
   const riskScore = Math.min(100, score);
   const verdict: HolderRiskVerdict = hard.length > 0 || riskScore >= 70 ? "BLOCK" : riskScore >= 30 ? "CAUTION" : "SAFE";
-  return { ...base, verdict, riskScore, flags: [...hard, ...flags], concentration, whales, lp, knownHoldings, deployerRisk, clusterRisk, topHolders };
+  return { ...base, verdict, riskScore, flags: [...hard, ...flags], concentration, whales, lp, knownHoldings, deployerRisk, clusterRisk, topHolders, holdersSource: inp.holdersSource ?? "rpc" };
 }
 
 export class HolderRiskInputError extends Error {
@@ -503,6 +561,10 @@ interface RugCheckRawReport {
   lpLockedPct?: number | null;
   markets?: { lp?: { lpLockedPct?: number | null } | null }[] | null;
   risks?: { name?: string }[] | null;
+  topHolders?: RugCheckTopHolder[] | null;
+  token?: { supply?: number | string | null; decimals?: number | null; mintAuthority?: string | null; freezeAuthority?: string | null } | null;
+  tokenProgram?: string | null;
+  knownAccounts?: Record<string, RugCheckKnownAccount> | null;
 }
 
 export async function fetchRugCheckEnrichment(mint: string, timeoutMs = RUGCHECK_TIMEOUT_MS): Promise<RugCheckEnrichment | null> {
@@ -552,10 +614,49 @@ export async function fetchRugCheckEnrichment(mint: string, timeoutMs = RUGCHECK
       launchpad,
       lpLockedPct,
       riskNames: Array.isArray(data.risks) ? data.risks.map((r) => r?.name).filter((n): n is string => typeof n === "string") : [],
+      topHolders: Array.isArray(data.topHolders) ? data.topHolders.filter((h) => h && typeof h === "object").slice(0, 20) : [],
+      tokenSupplyRaw: toBigIntLoose(data.token?.supply),
+      tokenDecimals: typeof data.token?.decimals === "number" && Number.isInteger(data.token.decimals) ? data.token.decimals : null,
+      tokenProgram: typeof data.tokenProgram === "string" ? data.tokenProgram : null,
+      mintAuthority: typeof data.token?.mintAuthority === "string" ? data.token.mintAuthority : null,
+      freezeAuthority: typeof data.token?.freezeAuthority === "string" ? data.token.freezeAuthority : null,
+      knownAccounts: data.knownAccounts && typeof data.knownAccounts === "object" && !Array.isArray(data.knownAccounts) ? data.knownAccounts : {},
     };
   } catch {
     return null;
   }
+}
+
+function toBigIntLoose(v: unknown): bigint | null {
+  try {
+    if (typeof v === "string" && /^\d+$/.test(v.trim())) return BigInt(v.trim());
+    if (typeof v === "number" && Number.isFinite(v) && v >= 0) return BigInt(Math.round(v));
+  } catch { /* ignore */ }
+  return null;
+}
+
+/** Raw token amount from a RugCheck topHolders row: prefer the exact uiAmountString (JSON numbers lose precision above 2^53). */
+export function rugCheckHolderAmountRaw(h: RugCheckTopHolder, decimals: number): bigint | null {
+  const ui = typeof h.uiAmountString === "string" ? h.uiAmountString.trim() : "";
+  const m = /^(\d+)(?:\.(\d+))?$/.exec(ui);
+  if (m) {
+    const frac = (m[2] ?? "").slice(0, decimals).padEnd(decimals, "0");
+    try { return BigInt(m[1] + frac); } catch { /* fall through */ }
+  }
+  return toBigIntLoose(h.amount);
+}
+
+/** Map RugCheck topHolders into the internal holder rows (owners come from the report; owner programs resolved later when possible). */
+export function holdersFromRugCheck(rc: RugCheckEnrichment, decimals: number): RawHolder[] {
+  const out: RawHolder[] = [];
+  for (const h of rc.topHolders) {
+    if (typeof h.address !== "string" || !isAddress(h.address)) continue;
+    const amount = rugCheckHolderAmountRaw(h, decimals);
+    if (amount === null || amount <= 0n) continue;
+    const owner = typeof h.owner === "string" && isAddress(h.owner) ? h.owner : null;
+    out.push({ tokenAccount: h.address, amount, owner, ownerProgram: null, ownerExecutable: false });
+  }
+  return out.sort((a, b) => (b.amount > a.amount ? 1 : b.amount < a.amount ? -1 : 0)).slice(0, 20);
 }
 
 export async function runHolderRisk(cfg: Config, input: HolderRiskInput): Promise<HolderRiskResult> {
@@ -571,66 +672,133 @@ export async function runHolderRisk(cfg: Config, input: HolderRiskInput): Promis
     ? Promise.resolve(null)
     : fetchRugCheckEnrichment(req.mint, Math.min(Math.max(cfg.preflightBudgetMs * 2, 2200), RUGCHECK_TIMEOUT_MS));
 
-  // Round trip 1
-  const [mintInfo, largest] = await Promise.all([
-    rpc<ParsedMint>(cfg, "getAccountInfo", [req.mint, { encoding: "jsonParsed", commitment: "confirmed" }], signal),
+  // Round trip 1. Failures are captured (not thrown) so we can fall back to the RugCheck report below.
+  const [mintInfoRes, largest] = await Promise.all([
+    rpc<ParsedMint>(cfg, "getAccountInfo", [req.mint, { encoding: "jsonParsed", commitment: "confirmed" }], signal)
+      .then((r) => ({ ok: r, error: undefined as Error | undefined }))
+      .catch((e: Error) => ({ ok: null as ParsedMint | null, error: e })),
     rpc<Largest>(cfg, "getTokenLargestAccounts", [req.mint, { commitment: "confirmed" }], signal).catch((e: Error) => {
       // invalid / non-mint accounts make this call error out; decide after we see the account
       return { value: [], error: e } as Largest & { error?: Error };
     }),
   ]);
-  const v = mintInfo.value;
-  const parsed = v && !Array.isArray(v.data) ? v.data.parsed : undefined;
-  if (!v || !parsed || parsed.type !== "mint") throw new HolderRiskInputError("NOT_A_MINT", "Address is not an SPL / Token-2022 mint account on " + cfg.network);
-  const largestErr = (largest as Largest & { error?: Error }).error;
-  if (largestErr) throw largestErr;
-  const info = parsed.info;
-  const supplyRaw = BigInt(info.supply ?? "0");
-  const decimals = info.decimals ?? 0;
 
-  const top = largest.value.slice(0, 20).filter((a) => a.amount !== "0");
+  let supplyRaw: bigint;
+  let decimals: number;
+  let mintAuthority: string | null;
+  let freezeAuthority: string | null;
+  let tokenProgram: "spl-token" | "token-2022";
+  let holdersSource: "rpc" | "rugcheck" = "rpc";
+  let rugcheck: RugCheckEnrichment | null = null;
+  let holders: RawHolder[] = [];
   let ownerResolutionPartial = false;
-  const holders: RawHolder[] = top.map((a) => ({ tokenAccount: a.address, amount: BigInt(a.amount), owner: null, ownerProgram: null, ownerExecutable: false }));
-  if (top.length) {
-    try {
-      // Round trip 2: token accounts -> owner wallets
-      const tok = await rpc<MultiParsed>(cfg, "getMultipleAccounts", [top.map((a) => a.address), { encoding: "jsonParsed", commitment: "confirmed" }], signal);
-      tok.value.forEach((acc, i) => {
-        const d = acc && !Array.isArray(acc.data) ? acc.data : undefined;
-        holders[i].owner = d?.parsed?.info?.owner ?? null;
-      });
-      const uniq = [...new Set(holders.map((h) => h.owner).filter((o): o is string => Boolean(o)))];
-      // Round trip 3: owners -> owning program + executable (zero-length data slice keeps it tiny)
-      if (uniq.length) {
-        const own = await rpc<MultiRaw>(cfg, "getMultipleAccounts", [uniq, { encoding: "base64", dataSlice: { offset: 0, length: 0 }, commitment: "confirmed" }], signal);
-        const byOwner = new Map(uniq.map((o, i) => [o, own.value[i]] as const));
-        for (const h of holders) {
-          const a = h.owner ? byOwner.get(h.owner) : null;
-          h.ownerProgram = a?.owner ?? null;
-          h.ownerExecutable = Boolean(a?.executable);
+
+  const mintInfoErr = mintInfoRes.error;
+  const mintInfo = mintInfoRes.ok;
+  const v = mintInfo?.value ?? null;
+  const parsed = v && !Array.isArray(v.data) ? v.data.parsed : undefined;
+
+  if (!mintInfoErr) {
+    if (!v || !parsed || parsed.type !== "mint") throw new HolderRiskInputError("NOT_A_MINT", "Address is not an SPL / Token-2022 mint account on " + cfg.network);
+    const largestErr = (largest as Largest & { error?: Error }).error;
+    const info = parsed.info;
+    supplyRaw = BigInt(info.supply ?? "0");
+    decimals = info.decimals ?? 0;
+    mintAuthority = info.mintAuthority ?? null;
+    freezeAuthority = info.freezeAuthority ?? null;
+    tokenProgram = v.owner === TOKEN_2022_PROGRAM ? "token-2022" : "spl-token";
+
+    if (!largestErr) {
+      const top = largest.value.slice(0, 20).filter((a) => a.amount !== "0");
+      holders = top.map((a) => ({ tokenAccount: a.address, amount: BigInt(a.amount), owner: null, ownerProgram: null, ownerExecutable: false }));
+      if (top.length) {
+        try {
+          // Round trip 2: token accounts -> owner wallets
+          const tok = await rpc<MultiParsed>(cfg, "getMultipleAccounts", [top.map((a) => a.address), { encoding: "jsonParsed", commitment: "confirmed" }], signal);
+          tok.value.forEach((acc, i) => {
+            const d = acc && !Array.isArray(acc.data) ? acc.data : undefined;
+            holders[i].owner = d?.parsed?.info?.owner ?? null;
+          });
+          await resolveOwnerPrograms(cfg, holders, signal);
+          if (holders.some((h) => !h.owner)) ownerResolutionPartial = true;
+        } catch (e) {
+          console.warn("[holder-risk] owner resolution failed:", (e as Error).message?.slice(0, 200));
+          ownerResolutionPartial = true;
         }
       }
-      if (holders.some((h) => !h.owner)) ownerResolutionPartial = true;
-    } catch (e) {
-      console.warn("[holder-risk] owner resolution failed:", (e as Error).message?.slice(0, 200));
-      ownerResolutionPartial = true;
+      rugcheck = await rcPromise;
+    } else {
+      // getTokenLargestAccounts failed (e.g. HTTP 403 "Request blocked" on the free-tier public RPC):
+      // fall back to the RugCheck report's topHolders, fetched in parallel above.
+      rugcheck = await rcPromise;
+      const fb = rugcheck ? holdersFromRugCheck(rugcheck, decimals) : [];
+      if (!fb.length) throw largestErr;
+      console.warn("[holder-risk] getTokenLargestAccounts failed, using RugCheck topHolders:", largestErr.message?.slice(0, 200));
+      holders = fb;
+      holdersSource = "rugcheck";
+      ownerResolutionPartial = await resolveFallbackOwnerPrograms(cfg, holders, signal);
     }
+  } else {
+    // getAccountInfo failed (e.g. HTTP 429 rate limited on the free-tier public RPC): use the RugCheck report for
+    // mint metadata + topHolders when available; otherwise surface the original RPC error (502).
+    rugcheck = await rcPromise;
+    if (!rugcheck || rugcheck.tokenSupplyRaw === null || rugcheck.tokenDecimals === null) throw mintInfoErr;
+    decimals = rugcheck.tokenDecimals;
+    const fb = holdersFromRugCheck(rugcheck, decimals);
+    if (!fb.length) throw mintInfoErr;
+    console.warn("[holder-risk] getAccountInfo failed, using RugCheck report:", mintInfoErr.message?.slice(0, 200));
+    supplyRaw = rugcheck.tokenSupplyRaw;
+    mintAuthority = rugcheck.mintAuthority;
+    freezeAuthority = rugcheck.freezeAuthority;
+    tokenProgram = rugcheck.tokenProgram === TOKEN_2022_PROGRAM ? "token-2022" : "spl-token";
+    holders = fb;
+    holdersSource = "rugcheck";
+    ownerResolutionPartial = await resolveFallbackOwnerPrograms(cfg, holders, signal);
   }
 
-  const rugcheck = await rcPromise;
   const analysis = analyzeHolders({
     mint: req.mint,
     supplyRaw,
     decimals,
-    mintAuthority: info.mintAuthority ?? null,
-    freezeAuthority: info.freezeAuthority ?? null,
-    tokenProgram: v.owner === TOKEN_2022_PROGRAM ? "token-2022" : "spl-token",
+    mintAuthority,
+    freezeAuthority,
+    tokenProgram,
     holders,
     ownerResolutionPartial,
     rugcheck,
+    holdersSource,
+    knownAccounts: holdersSource === "rugcheck" ? (rugcheck?.knownAccounts ?? null) : null,
   });
   const result: HolderRiskResult = { ...analysis, cached: false, latencyMs: 0 };
-  if (!ownerResolutionPartial) await cacheSet(key, result, cfg.cacheTtlSeconds);
+  // Don't cache degraded fallback results, so the next call retries the on-chain holder list.
+  if (!ownerResolutionPartial && holdersSource === "rpc") await cacheSet(key, result, cfg.cacheTtlSeconds);
   result.latencyMs = Math.round(performance.now() - started);
   return result;
+}
+
+/** Round trip 3: owners -> owning program + executable (zero-length data slice keeps it tiny). Throws on RPC failure. */
+async function resolveOwnerPrograms(cfg: Config, holders: RawHolder[], signal: AbortSignal): Promise<void> {
+  const uniq = [...new Set(holders.map((h) => h.owner).filter((o): o is string => Boolean(o)))];
+  if (!uniq.length) return;
+  const own = await rpc<MultiRaw>(cfg, "getMultipleAccounts", [uniq, { encoding: "base64", dataSlice: { offset: 0, length: 0 }, commitment: "confirmed" }], signal);
+  const byOwner = new Map(uniq.map((o, i) => [o, own.value[i]] as const));
+  for (const h of holders) {
+    const a = h.owner ? byOwner.get(h.owner) : null;
+    h.ownerProgram = a?.owner ?? null;
+    h.ownerExecutable = Boolean(a?.executable);
+  }
+}
+
+/**
+ * Fallback path: owners are already known from RugCheck; try to resolve their owning programs on-chain (1 RPC call).
+ * Returns true when owner programs could not be resolved (RugCheck knownAccounts labels are then used instead).
+ */
+async function resolveFallbackOwnerPrograms(cfg: Config, holders: RawHolder[], signal: AbortSignal): Promise<boolean> {
+  try {
+    await resolveOwnerPrograms(cfg, holders, signal);
+    return holders.some((h) => !h.owner);
+  } catch (e) {
+    console.warn("[holder-risk] fallback owner program resolution failed:", (e as Error).message?.slice(0, 200));
+    return true;
+  }
 }

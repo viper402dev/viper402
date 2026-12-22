@@ -50,7 +50,7 @@ claude mcp add --transport http viper402 https://api.viper402.dev/mcp
 
 - `initialize`, `ping` and `tools/list` are free.
 - `tools/call` automatically uses the 15 free calls/day per IP free tier. No API key or wallet is needed.
-- When the daily free tier is used up, the hosted endpoint returns payment instructions. For more calls, pay per call with x402 V2 USDC on Solana or Base through the REST API, or run the local stdio server below with `SOLANA_PRIVATE_KEY` set so it can pay per call.
+- When the daily free tier is used up, the hosted endpoint returns payment instructions. For more calls, pay per call with x402 V2 USDC on Solana or Base through the REST API, or run the local stdio server below with `EVM_PRIVATE_KEY` (Base USDC) or `SOLANA_PRIVATE_KEY` (Solana USDC) set so it can pay per call.
 - Discovery: [`https://api.viper402.dev/.well-known/mcp.json`](https://api.viper402.dev/.well-known/mcp.json) (also at [`https://viper402.dev/.well-known/mcp.json`](https://viper402.dev/.well-known/mcp.json)).
 
 The costs in the Tools table are the per-call x402 prices of the underlying API endpoints; on the hosted endpoint, tool calls draw from the free tier instead.
@@ -85,7 +85,8 @@ claude mcp add viper402 -e VIPER402_API_URL=https://api.viper402.dev -- npx -y v
       "args": ["-y", "viper402-mcp"],
       "env": {
         "VIPER402_API_URL": "https://api.viper402.dev",
-        "SOLANA_PRIVATE_KEY": "<optional: agent wallet secret key, base58 or JSON array>"
+        "SOLANA_PRIVATE_KEY": "<optional: Solana agent wallet secret key, base58 or JSON array>",
+        "EVM_PRIVATE_KEY": "<optional: Base agent wallet private key, 0x hex>"
       }
     }
   }
@@ -123,11 +124,14 @@ VIPER402_API_URL = "https://api.viper402.dev"
 | Variable | Default | Description |
 | --- | --- | --- |
 | `VIPER402_API_URL` | `https://api.viper402.dev` | Viper402 API base URL. |
-| `SOLANA_PRIVATE_KEY` | unset | Optional agent wallet secret key (base58 or JSON byte array) holding USDC. Without it, the server opts in to the 15 calls/day free tier (sends `X-Viper402-Free-Tier: 1`). |
+| `SOLANA_PRIVATE_KEY` | unset | Optional Solana agent wallet secret key (base58 or JSON byte array) holding USDC. Pays in Solana USDC. |
+| `EVM_PRIVATE_KEY` | unset | Optional Base (EVM) agent wallet private key (32-byte hex, with or without `0x`) holding USDC on Base. Pays in Base USDC. |
+| `BASE_PRIVATE_KEY` | unset | Optional alias for `EVM_PRIVATE_KEY` (used only when `EVM_PRIVATE_KEY` is unset). |
+| `VIPER402_NETWORK` | unset | Optional preference, `base` or `solana`, used when both wallets are configured and the 402 challenge offers both. Default: Solana when a Solana key is set, otherwise Base. |
 | `VIPER402_MAX_PRICE_USDC` | `0.05` | Per-call spend cap for x402 payments. |
 | `SOLANA_RPC_URL` | x402 default | Optional RPC used by the x402 client to build payments. |
 
-Payments use x402 V2 (exact scheme, USDC on Solana) and only happen when `SOLANA_PRIVATE_KEY` is set. Unpaid `/v1/*` requests get HTTP 402 by default; the free tier is opt-in via `X-Viper402-Free-Tier: 1` or `?free=1`, which this server sends automatically when no wallet is configured.
+Payments use x402 V2 (exact scheme) in Solana USDC and/or Base USDC and only happen when `SOLANA_PRIVATE_KEY` and/or `EVM_PRIVATE_KEY` (alias `BASE_PRIVATE_KEY`) is set. With both set, the server signs whichever rail the `PAYMENT-REQUIRED` `accepts[]` offers. With neither, the server opts in to the 15 calls/day free tier (sends `X-Viper402-Free-Tier: 1`). Unpaid `/v1/*` requests get HTTP 402 by default; the free tier is opt-in via `X-Viper402-Free-Tier: 1` or `?free=1`, which this server sends automatically when no wallet is configured.
 
 ## License
 

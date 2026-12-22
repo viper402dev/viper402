@@ -18,12 +18,12 @@
     "source": "github",
     "subfolder": "mcp-server"
   },
-  "version": "0.7.0",
+  "version": "0.8.0",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "viper402-mcp",
-      "version": "0.7.0",
+      "version": "0.8.0",
       "transport": {
         "type": "stdio"
       },
@@ -35,7 +35,13 @@
         },
         {
           "name": "SOLANA_PRIVATE_KEY",
-          "description": "Optional agent wallet secret key (base58 or JSON byte array) used to pay per call in USDC via x402 (without it, the server opts in to the 15/day free tier)",
+          "description": "Optional Solana agent wallet secret key (base58 or JSON byte array) used to pay per call in Solana USDC via x402. Can be combined with EVM_PRIVATE_KEY. Without any wallet key, the server opts in to the 15/day free tier",
+          "isRequired": false,
+          "isSecret": true
+        },
+        {
+          "name": "EVM_PRIVATE_KEY",
+          "description": "Optional Base (EVM) agent wallet private key (32-byte hex, with or without 0x) used to pay per call in Base USDC via x402. BASE_PRIVATE_KEY is accepted as an alias",
           "isRequired": false,
           "isSecret": true
         },

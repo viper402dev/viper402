@@ -63,6 +63,26 @@ const swap = await viper.buildSafeSwap({
 // swap.swapTransactionBase64 is unsigned and simulated: sign and send it with your wallet.
 ```
 
+## Paid calls with x402 (USDC on Base)
+
+The SDK is payment-agnostic: pass any payment-wrapped fetch. To pay in Base USDC from a Base wallet, register the x402 V2 EVM exact scheme (keys with or without the `0x` prefix both work):
+
+```ts
+import { Viper402Client } from "viper402-sdk";
+import { wrapFetchWithPayment, x402Client } from "@x402/fetch";
+import { ExactEvmScheme } from "@x402/evm/exact/client";
+import { privateKeyToAccount } from "viem/accounts";
+
+const raw = process.env.EVM_PRIVATE_KEY!.trim();
+const account = privateKeyToAccount((raw.startsWith("0x") ? raw : "0x" + raw) as `0x${string}`);
+const pay = wrapFetchWithPayment(fetch, new x402Client().register("eip155:*", new ExactEvmScheme(account)));
+
+const viper = new Viper402Client({ fetch: pay });
+const res = await viper.basePreflight("0x...");
+```
+
+Register both `solana:*` and `eip155:*` on the same `x402Client` to let it pay on whichever rail you hold USDC.
+
 | Method | Endpoint | Price |
 | --- | --- | --- |
 | `preflight({ mint, amountSol?, side? })` | `POST /v1/preflight` | $0.01 USDC |
