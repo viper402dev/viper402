@@ -1,0 +1,30 @@
+{
+  "name": "viper402-safe-bot-starter",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "40-line safe Solana & Base trading bot starter powered by Viper402 x402 pre-trade safety",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "tsx bot.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@solana/kit": "^8.6.0",
+    "@x402/evm": "2.34.0",
+    "@x402/fetch": "^2.34.0",
+    "@x402/svm": "^2.34.0",
+    "dotenv": "^16.4.7",
+    "tsx": "^4.19.2",
+    "viem": "^2.48.11"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "^5.9.3"
+  },
+  "license": "MIT",
+  "homepage": "https://viper402.dev",
+  "author": "Viper402 <dev@viper402.dev>"
+}
