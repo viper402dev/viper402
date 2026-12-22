@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Caught in the Wild — Live Solana &amp; Base Rug &amp; Honeypot Feed | Viper402</title>
+  <meta name="description" content="Auto-updating live feed of real Solana and Base rugs, unsellable honeypots, freeze-authority traps, and extreme-tax tokens flagged BLOCK by Viper402's pre-trade safety engine.">
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
+  <meta name="theme-color" content="#07090F">
+  <meta name="color-scheme" content="dark">
+  <meta name="application-name" content="Viper402">
+  <link rel="canonical" href="https://viper402.dev/caught">
+
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Viper402">
+  <meta property="og:url" content="https://viper402.dev/caught">
+  <meta property="og:title" content="Caught in the Wild — Live Solana &amp; Base Rug &amp; Honeypot Feed | Viper402">
+  <meta property="og:description" content="Real newly-launched Solana and Base rugs, unsellable honeypots, and freeze-authority traps flagged BLOCK in real time by Viper402.">
+  <meta property="og:image" content="https://viper402.dev/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:locale" content="en_US">
+
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Caught in the Wild — Live Solana &amp; Base Rug &amp; Honeypot Feed | Viper402">
+  <meta name="twitter:description" content="Real newly-launched Solana and Base rugs, unsellable honeypots, and freeze-authority traps flagged BLOCK in real time by Viper402.">
+  <meta name="twitter:image" content="https://viper402.dev/og-image.png">
+
+  <link rel="icon" href="/favicon.ico" sizes="48x48">
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="/favicon.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+  <link rel="manifest" href="/site.webmanifest">
+  <link rel="preload" href="/assets/fonts/space-grotesk.woff" as="font" type="font/woff" crossorigin>
+  <link rel="stylesheet" href="/styles.css?v=20261220">
+
+  <style>
+    .cf-hero{padding:36px 0 18px}
+    .cf-hero h1{margin:8px 0 12px;font-family:var(--display);font-size:clamp(1.7rem,3.2vw,2.35rem);line-height:1.15;letter-spacing:-.01em}
+    .cf-lede{color:var(--muted);max-width:740px;margin:0 0 22px}
+    .cf-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:12px;margin:0 0 22px}
+    .cf-stat{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+    .cf-stat-label{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--dim);margin:0 0 6px}
+    .cf-stat-val{font-family:var(--display);font-size:1.35rem;font-weight:700;color:var(--text);margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .cf-stat-val.red{color:var(--red)}
+    .cf-stat-val.green{color:var(--green)}
+    .cf-toolbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin:0 0 18px}
+    .cf-pills{display:flex;gap:8px;flex-wrap:wrap}
+    .cf-pill{background:var(--panel);border:1px solid var(--line);color:var(--muted);padding:7px 15px;border-radius:999px;font:600 14px/1 var(--sans);cursor:pointer;transition:border-color .15s,color .15s,background .15s}
+    .cf-pill:hover{border-color:rgba(20,241,149,.4);color:var(--text)}
+    .cf-pill[aria-pressed="true"]{background:rgba(20,241,149,.12);border-color:var(--green);color:var(--green)}
+    .cf-meta-bar{display:flex;align-items:center;gap:12px;font-size:13px;color:var(--dim);font-family:var(--mono)}
+    .cf-refresh{background:var(--panel2);border:1px solid var(--line);color:var(--text);padding:6px 12px;border-radius:8px;font:500 13px/1 var(--sans);cursor:pointer}
+    .cf-refresh:hover{border-color:var(--green);color:var(--green)}
+    .cf-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:14px;margin:0 0 36px}
+    .cf-card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;display:flex;flex-direction:column;gap:12px;transition:border-color .15s}
+    .cf-card:hover{border-color:rgba(255,77,109,.45)}
+    .cf-card-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+    .cf-tok{min-width:0}
+    .cf-sym{font-weight:700;font-size:1.05rem;color:var(--text);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+    .cf-name{font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:220px}
+    .cf-addr{font-family:var(--mono);font-size:12px;color:var(--dim);margin-top:3px;word-break:break-all}
+    .cf-badges{display:flex;gap:6px;flex-shrink:0;align-items:center}
+    .cf-badge{font-family:var(--mono);font-size:11px;font-weight:700;padding:4px 8px;border-radius:999px;text-transform:uppercase;letter-spacing:.04em}
+    .cf-badge-block{background:rgba(255,77,109,.15);color:var(--red);border:1px solid rgba(255,77,109,.38)}
+    .cf-badge-sol{background:rgba(153,69,255,.16);color:#C49BFF;border:1px solid rgba(153,69,255,.35)}
+    .cf-badge-base{background:rgba(59,130,246,.16);color:#93C5FD;border:1px solid rgba(59,130,246,.35)}
+    .cf-score-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-family:var(--mono);font-size:12px}
+    .cf-score{color:var(--red);font-weight:700}
+    .cf-sell-chip{padding:2px 8px;border-radius:6px;font-size:11px;background:rgba(255,77,109,.12);color:#FDA4AF;border:1px solid rgba(255,77,109,.25)}
+    .cf-sell-chip.ok{background:rgba(255,181,71,.12);color:var(--amber);border-color:rgba(255,181,71,.25)}
+    .cf-reasons{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+    .cf-reasons li{font-size:13.5px;color:#CBD5E1;padding-left:16px;position:relative;line-height:1.4}
+    .cf-reasons li::before{content:"✕";position:absolute;left:0;top:0;color:var(--red);font-weight:700;font-size:12px}
+    .cf-card-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding-top:10px;border-top:1px solid var(--line);margin-top:auto;font-size:12.5px}
+    .cf-time{font-family:var(--mono);color:var(--dim)}
+    .cf-links{display:flex;gap:10px;flex-wrap:wrap}
+    .cf-links a{color:var(--muted);font-weight:500}
+    .cf-links a:hover{color:var(--green)}
+    .cf-links a.cf-recheck{color:var(--green)}
+    .cf-empty{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:36px 20px;text-align:center;color:var(--muted);margin:0 0 36px}
+    .cf-api-note{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px;font-size:14px;color:var(--muted);margin-bottom:24px}
+    .cf-api-note code{color:var(--green)}
+  </style>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="nav" id="top">
+    <div class="wrap nav-inner">
+      <a class="brand" href="/" aria-label="Viper402 home">
+        <img src="/logo.webp" alt="Viper402 emblem: cybernetic viper head in neon emerald and violet" width="40" height="40" decoding="async">
+        <span class="wordmark">VIPER<span>402</span></span>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="/#checker">Live Token Checker</a>
+        <a href="/caught" aria-current="page">Caught Feed</a>
+        <a href="/#endpoints">Endpoints</a>
+        <a href="/#mcp">MCP Server</a>
+        <a href="/#pricing">x402 Pricing</a>
+        <a href="/compare">Compare</a>
+        <a href="/faq">FAQ</a>
+        <a href="/changelog">Changelog</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="subpage">
+    <div class="wrap">
+      <section class="cf-hero">
+        <p class="crumbs"><a href="/">Viper402</a> / Caught in the Wild</p>
+        <h1>Caught in the Wild — Live Rug &amp; Honeypot Feed</h1>
+        <p class="cf-lede">Real newly-launched Solana and Base tokens flagged <strong>BLOCK</strong> by Viper402's pre-trade safety engine and roundtrip buy→sell sellability probes. Updated automatically every 30 minutes and whenever live preflight scans catch a trap.</p>
+
+        <div class="cf-stats" aria-label="Feed statistics">
+          <div class="cf-stat">
+            <p class="cf-stat-label">Live BLOCK Catches</p>
+            <p class="cf-stat-val red" id="stat-total">—</p>
+          </div>
+          <div class="cf-stat">
+            <p class="cf-stat-label">Solana / Base Split</p>
+            <p class="cf-stat-val" id="stat-split">—</p>
+          </div>
+          <div class="cf-stat">
+            <p class="cf-stat-label">Top Trap Signal</p>
+            <p class="cf-stat-val green" id="stat-top-trap" style="font-size:1.0rem;line-height:1.35">—</p>
+          </div>
+          <div class="cf-stat">
+            <p class="cf-stat-label">Feed Updated</p>
+            <p class="cf-stat-val" id="stat-updated" style="font-size:1.0rem;line-height:1.35">—</p>
+          </div>
+        </div>
+
+        <div class="cf-toolbar">
+          <div class="cf-pills" role="group" aria-label="Filter by chain">
+            <button type="button" class="cf-pill" data-chain="all" aria-pressed="true">All</button>
+            <button type="button" class="cf-pill" data-chain="solana" aria-pressed="false">Solana</button>
+            <button type="button" class="cf-pill" data-chain="base" aria-pressed="false">Base</button>
+          </div>
+          <div class="cf-meta-bar">
+            <span id="cf-count-label">Loading live feed…</span>
+            <button type="button" class="cf-refresh" id="cf-refresh">Refresh</button>
+          </div>
+        </div>
+
+        <div id="cf-grid" class="cf-grid" aria-live="polite"></div>
+        <div id="cf-empty" class="cf-empty" hidden>No matching BLOCK catches found for this filter yet.</div>
+
+        <div class="cf-api-note">
+          <strong>Public JSON feed:</strong> Free, CORS-enabled, cached for 5 minutes at
+          <a href="https://api.viper402.dev/v1/feed/caught" target="_blank" rel="noopener"><code>GET https://api.viper402.dev/v1/feed/caught</code></a>.
+          Want to screen your own agent's trades before signing? Try the <a href="/#checker">Live Token Checker</a> or install <code>viper402-agentkit</code> / <code>viper402-mcp</code>.
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="foot">
+    <div class="wrap foot-inner">
+      <div class="foot-brand">
+        <img src="/logo.webp" alt="" width="28" height="28" loading="lazy" decoding="async">
+        <span><strong>Viper402</strong> · Solana &amp; Base x402 V2 pre-trade safety API</span>
+      </div>
+      <div class="foot-links">
+        <a href="/">Home</a>
+        <a href="/caught">Caught Feed</a>
+        <a href="/compare">Compare</a>
+        <a href="/faq">FAQ</a>
+        <a href="/changelog">Changelog</a>
+        <a href="https://api.viper402.dev/v1/feed/caught" target="_blank" rel="noopener">Feed JSON</a>
+        <a href="https://api.viper402.dev/openapi.json" target="_blank" rel="noopener">OpenAPI</a>
+        <a href="https://github.com/viper402dev/viper402" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+  (function () {
+    "use strict";
+    var FEED_URL = "https://api.viper402.dev/v1/feed/caught";
+    var grid = document.getElementById("cf-grid");
+    var empty = document.getElementById("cf-empty");
+    var countLabel = document.getElementById("cf-count-label");
+    var refreshBtn = document.getElementById("cf-refresh");
+    var pills = Array.prototype.slice.call(document.querySelectorAll(".cf-pill"));
+    var allItems = [];
+    var activeChain = "all";
+
+    function esc(s) {
+      return String(s == null ? "" : s)
+        .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    }
+
+    function shortAddr(a) {
+      if (!a || a.length < 14) return a || "";
+      return a.slice(0, 6) + "…" + a.slice(-6);
+    }
+
+    function relTime(iso) {
+      var ms = Date.now() - Date.parse(iso);
+      if (!isFinite(ms) || ms < 0) return "just now";
+      var min = Math.floor(ms / 60000);
+      if (min < 1) return "just now";
+      if (min < 60) return min + "m ago";
+      var hr = Math.floor(min / 60);
+      if (hr < 24) return hr + "h ago";
+      return Math.floor(hr / 24) + "d ago";
+    }
+
+    function updateStats(data) {
+      var items = data.items || [];
+      var sol = items.filter(function (i) { return i.chain === "solana"; }).length;
+      var base = items.filter(function (i) { return i.chain === "base"; }).length;
+      document.getElementById("stat-total").textContent = String(items.length);
+      document.getElementById("stat-split").textContent = sol + " SOL / " + base + " Base";
+
+      var counts = {};
+      items.forEach(function (it) {
+        (it.flags || []).forEach(function (f) {
+          counts[f] = (counts[f] || 0) + 1;
+        });
+      });
+      var topFlag = Object.keys(counts).sort(function (a, b) { return counts[b] - counts[a]; })[0];
+      document.getElementById("stat-top-trap").textContent = topFlag ? topFlag.replace(/_/g, " ") : "—";
+      document.getElementById("stat-updated").textContent = data.updatedAt ? relTime(data.updatedAt) : "—";
+    }
+
+    function sellabilityChip(it) {
+      var s = it.sellability;
+      if (!s || !s.checked) return "";
+      if (s.canSell === false) {
+        return '<span class="cf-sell-chip">Unsellable / Honeypot</span>';
+      }
+      if (typeof s.sellTaxPct === "number" && s.sellTaxPct >= 15) {
+        return '<span class="cf-sell-chip">Sell Tax: ' + esc(s.sellTaxPct) + '%</span>';
+      }
+      if (typeof s.estimatedRoundtripLossPct === "number" && s.estimatedRoundtripLossPct > 20) {
+        return '<span class="cf-sell-chip">Roundtrip Loss: ' + esc(s.estimatedRoundtripLossPct) + '%</span>';
+      }
+      if (typeof s.estimatedRoundtripLossPct === "number") {
+        return '<span class="cf-sell-chip ok">Roundtrip Loss: ' + esc(s.estimatedRoundtripLossPct) + '%</span>';
+      }
+      return "";
+    }
+
+    function render() {
+      var filtered = activeChain === "all"
+        ? allItems
+        : allItems.filter(function (i) { return i.chain === activeChain; });
+      countLabel.textContent = "Showing " + filtered.length + " of " + allItems.length + " caught";
+
+      if (!filtered.length) {
+        grid.innerHTML = "";
+        empty.hidden = false;
+        return;
+      }
+      empty.hidden = true;
+
+      grid.innerHTML = filtered.map(function (it) {
+        var title = it.symbol ? ("$" + it.symbol) : shortAddr(it.address);
+        var chainBadge = it.chain === "solana"
+          ? '<span class="cf-badge cf-badge-sol">Solana</span>'
+          : '<span class="cf-badge cf-badge-base">Base</span>';
+        var reasons = (it.reasons || []).slice(0, 3).map(function (r) {
+          return "<li>" + esc(r) + "</li>";
+        }).join("");
+        var explorerLabel = it.chain === "solana" ? "Solscan" : "Basescan";
+        var recheckUrl = "/?chain=" + encodeURIComponent(it.chain) + "&address=" + encodeURIComponent(it.address) + "#checker";
+        return (
+          '<article class="cf-card">' +
+            '<div class="cf-card-top">' +
+              '<div class="cf-tok">' +
+                '<div class="cf-sym">' + esc(title) + '</div>' +
+                (it.name ? '<div class="cf-name">' + esc(it.name) + '</div>' : '') +
+                '<div class="cf-addr" title="' + esc(it.address) + '">' + esc(shortAddr(it.address)) + '</div>' +
+              '</div>' +
+              '<div class="cf-badges">' +
+                chainBadge +
+                '<span class="cf-badge cf-badge-block">BLOCK</span>' +
+              '</div>' +
+            '</div>' +
+            '<div class="cf-score-row">' +
+              '<span class="cf-score">Risk ' + esc(it.riskScore) + '/100</span>' +
+              sellabilityChip(it) +
+            '</div>' +
+            '<ul class="cf-reasons">' + reasons + '</ul>' +
+            '<div class="cf-card-foot">' +
+              '<span class="cf-time" title="' + esc(it.caughtAt) + '">' + esc(relTime(it.caughtAt)) + '</span>' +
+              '<div class="cf-links">' +
+                '<a href="' + esc(it.explorerUrl) + '" target="_blank" rel="noopener">' + explorerLabel + ' ↗</a>' +
+                '<a href="' + esc(it.dexUrl) + '" target="_blank" rel="noopener">DexScreener ↗</a>' +
+                '<a class="cf-recheck" href="' + esc(recheckUrl) + '">Re-check live →</a>' +
+              '</div>' +
+            '</div>' +
+          '</article>'
+        );
+      }).join("");
+    }
+
+    function loadFeed() {
+      countLabel.textContent = "Loading live feed…";
+      fetch(FEED_URL, { headers: { accept: "application/json" } })
+        .then(function (r) {
+          if (!r.ok) throw new Error("HTTP " + r.status);
+          return r.json();
+        })
+        .then(function (data) {
+          allItems = Array.isArray(data.items) ? data.items : [];
+          updateStats(data);
+          render();
+        })
+        .catch(function (err) {
+          countLabel.textContent = "Failed to load feed (" + err.message + ")";
+          empty.hidden = false;
+          empty.textContent = "Unable to load live feed right now. Please try refreshing.";
+        });
+    }
+
+    pills.forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        activeChain = btn.getAttribute("data-chain") || "all";
+        pills.forEach(function (p) { p.setAttribute("aria-pressed", p === btn ? "true" : "false"); });
+        render();
+      });
+    });
+
+    refreshBtn.addEventListener("click", loadFeed);
+    loadFeed();
+  })();
+  </script>
+</body>
+</html>

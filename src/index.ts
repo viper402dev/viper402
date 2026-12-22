@@ -22,6 +22,7 @@ import { buildSafeSwap, SwapBlockedError } from "./services/swapBuilder.js";
 import { UpstreamError } from "./services/upstream.js";
 import { handleMcp, mcpDiscoveryDocument } from "./mcpHttp.js";
 import { PAID_ROUTE_VALIDATORS } from "./validation.js";
+import { getCaughtFeed, recordCaughtFromBasePreflight, recordCaughtFromSolanaPreflight, scanFreshTokensForFeed } from "./services/caughtFeed.js";
 
 /** True if the header is base64 (standard or URL-safe) decoding to a JSON object. */
 function isWellFormedPaymentHeader(value: string): boolean {
@@ -331,6 +332,21 @@ function wantsFreeTier(c: { req: { header(n: string): string | undefined; query(
 // invalid payload is never verified or settled. Unpaid requests with a well-formed but schema-invalid body
 // (e.g. POST {}) still get the 402 challenge: discovery probes and x402 clients fetch PAYMENT-REQUIRED that way,
 // and the bazaar extension in the challenge already describes the input schema.
+// Public, free live rug/honeypot feed (registered before the /v1/* paywall middleware).
+app.get("/v1/feed/caught", async (c) => {
+  let feed = await getCaughtFeed(c.env);
+  if (feed.items.length === 0 && c.req.query("seed") !== "0") {
+    try {
+      await scanFreshTokensForFeed(c.get("cfg"), c.env, { maxSolana: 3, maxBase: 3 });
+      feed = await getCaughtFeed(c.env);
+    } catch (e) {
+      console.warn("[caught-feed] initial seed failed:", (e as Error).message);
+    }
+  }
+  c.header("Cache-Control", "public, max-age=300");
+  return c.json(feed);
+});
+
 app.use("/v1/*", async (c, next) => {
   const validate = c.req.method === "POST" ? PAID_ROUTE_VALIDATORS[new URL(c.req.url).pathname.replace(/\/+$/, "")] : undefined;
   if (!validate) return next();
@@ -402,7 +418,11 @@ app.use("/v1/*", async (c, next) => {
 app.post("/v1/preflight", async (c) => {
   const body = await c.req.json().catch(() => null);
   if (!body) return c.json({ error: "INVALID_JSON" }, 400);
-  return c.json(await runPreflight(c.get("cfg"), body));
+  const res = await runPreflight(c.get("cfg"), body);
+  if (res.verdict === "BLOCK") {
+    try { c.executionCtx.waitUntil(recordCaughtFromSolanaPreflight(c.env, res)); } catch { /* test env without executionCtx */ }
+  }
+  return c.json(res);
 });
 
 app.post("/v1/batch-preflight", async (c) => {
@@ -434,7 +454,11 @@ app.post("/v1/build-safe-swap", async (c) => {
 app.post("/v1/base/preflight", async (c) => {
   const body = await c.req.json().catch(() => null);
   if (!body || typeof body !== "object" || Array.isArray(body)) return c.json({ error: "INVALID_JSON" }, 400);
-  return c.json(await runBasePreflight(c.get("cfg"), body));
+  const res = await runBasePreflight(c.get("cfg"), body);
+  if (res.verdict === "BLOCK") {
+    try { c.executionCtx.waitUntil(recordCaughtFromBasePreflight(c.env, res)); } catch { /* test env without executionCtx */ }
+  }
+  return c.json(res);
 });
 
 app.post("/v1/base/batch-preflight", async (c) => {
@@ -465,7 +489,7 @@ app.post("/v1/base/build-safe-swap", async (c) => {
 
 // Known routes and the methods they serve (used to answer 405 instead of 404 for unsupported methods).
 const POST_ONLY_ROUTES = new Set(Object.keys(PAID_ROUTE_VALIDATORS));
-const GET_ONLY_ROUTES = new Set(["/", "/health", "/.well-known/x402", "/.well-known/x402.json", "/.well-known/mcp.json", "/.well-known/x402list.txt", "/openapi.json", "/favicon.ico"]);
+const GET_ONLY_ROUTES = new Set(["/", "/health", "/.well-known/x402", "/.well-known/x402.json", "/.well-known/mcp.json", "/.well-known/x402list.txt", "/openapi.json", "/favicon.ico", "/v1/feed/caught"]);
 
 app.notFound((c) => {
   const path = new URL(c.req.url).pathname;
@@ -498,4 +522,10 @@ app.onError((err, c) => {
   return c.json({ error: "INTERNAL_ERROR" }, 500);
 });
 
-export default { fetch: app.fetch } satisfies ExportedHandler<Env>;
+export default {
+  fetch: app.fetch,
+  async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext) {
+    const cfg = loadConfig(env);
+    ctx.waitUntil(scanFreshTokensForFeed(cfg, env, { maxSolana: 3, maxBase: 4 }));
+  },
+} satisfies ExportedHandler<Env>;

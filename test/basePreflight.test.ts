@@ -394,7 +394,7 @@ test("base preflight: throttled GoPlus / liquidity fall back to last-good cache 
     const second = await run({ fail: ["gp", "hp", "ds"] });
     assert.equal(second.json.cached, true, "15s report cache served without upstream calls");
     assert.equal(second.seen.length, 0);
-    for (const k of [...store.keys()]) if (k.includes("base-preflight-v1")) store.delete(k);
+    for (const k of [...store.keys()]) if (k.includes("base-preflight-v2")) store.delete(k);
     const third = await run({ gpCode: 4029, ds429: true });
     assert.equal(third.status, 200);
     assert.equal(third.json.sources.goplus.status, "stale");
@@ -443,19 +443,19 @@ test("x402: unpaid POST /v1/base/preflight => 402 with Base USDC first + Solana 
   assert.equal(pr.accepts[0].asset.toLowerCase(), USDC.toLowerCase());
 });
 
-test("discovery: 10 paid endpoints across /health, /.well-known/x402 and /openapi.json; version 1.6.1", async () => {
+test("discovery: 10 paid endpoints across /health, /.well-known/x402 and /openapi.json; version 1.7.0", async () => {
   const get = async (p: string) => (await app.fetch(new Request("https://api.viper402.dev" + p), mkEnv(), ctx)).json() as Promise<Record<string, any>>;
   const h = await get("/health");
-  assert.equal(h.version, "1.6.1");
+  assert.equal(h.version, "1.7.0");
   assert.equal(h.paidEndpoints.length, 10);
   assert.ok(h.paidEndpoints.some((e: { path: string; price: string }) => e.path === "/v1/base/preflight" && e.price === "$0.01"));
   const wk = await get("/.well-known/x402");
   assert.equal(wk.endpoints.length, 10);
   assert.ok(wk.resources.includes("https://api.viper402.dev/v1/base/preflight"));
   const oa = await get("/openapi.json");
-  assert.equal(oa.info.version, "1.6.1");
+  assert.equal(oa.info.version, "1.7.0");
   assert.equal(oa.paths["/v1/base/preflight"].post["x-payment-info"].price.amount, "0.01");
-  assert.equal(Object.keys(oa.paths).filter((p) => p.startsWith("/v1/")).length, 10);
+  assert.equal(Object.keys(oa.paths).filter((p) => p.startsWith("/v1/")).length, 11);
 });
 
 const VIRTUAL = "0x0b3e328455c4059EEb9e3f84b5543F74E24e7E1b";

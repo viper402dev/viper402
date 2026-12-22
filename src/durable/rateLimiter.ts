@@ -1,9 +1,30 @@
 import { DurableObject } from "cloudflare:workers";
 
+export interface StoredCaughtItem {
+  chain: "solana" | "base";
+  address: string;
+  symbol: string | null;
+  name: string | null;
+  verdict: "BLOCK";
+  riskScore: number;
+  reasons: string[];
+  flags: string[];
+  sellability?: {
+    checked: boolean;
+    canSell: boolean | null;
+    estimatedRoundtripLossPct: number | null;
+    sellTaxPct?: number | null;
+  } | null;
+  caughtAt: string;
+  explorerUrl: string;
+  dexUrl: string;
+}
+
 /**
  * SQLite-backed Durable Object (works on the Workers Free plan).
  *  - One instance per client IP ("ip:<addr>") for the daily free-tier counter.
  *  - One instance per nonce shard ("nonce:<hex>") for replay / idempotency claims.
+ *  - Singleton instance ("feed:caught:v1") for the live "Caught in the Wild" public rug feed.
  */
 export class RateLimiterDO extends DurableObject {
   private sql: SqlStorage;
@@ -13,6 +34,7 @@ export class RateLimiterDO extends DurableObject {
     this.sql = ctx.storage.sql;
     this.sql.exec("CREATE TABLE IF NOT EXISTS counter (day TEXT PRIMARY KEY, n INTEGER NOT NULL)");
     this.sql.exec("CREATE TABLE IF NOT EXISTS nonces (k TEXT PRIMARY KEY, exp INTEGER NOT NULL)");
+    this.sql.exec("CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL, updated_at TEXT NOT NULL)");
   }
 
   private static utcDay(now = new Date()): string {
@@ -48,5 +70,54 @@ export class RateLimiterDO extends DurableObject {
     if (seen) return false;
     this.sql.exec("INSERT INTO nonces (k, exp) VALUES (?, ?)", nonce, now + ttlSeconds * 1000);
     return true;
+  }
+
+  /** Read the stored caught-in-the-wild feed list. */
+  async getFeed(key = "feed:caught:v1"): Promise<{ updatedAt: string | null; items: StoredCaughtItem[] }> {
+    const row = this.sql.exec<{ v: string; updated_at: string }>("SELECT v, updated_at FROM kv WHERE k = ?", key).toArray()[0];
+    if (!row) return { updatedAt: null, items: [] };
+    try {
+      const items = JSON.parse(row.v) as StoredCaughtItem[];
+      return { updatedAt: row.updated_at, items: Array.isArray(items) ? items : [] };
+    } catch {
+      return { updatedAt: row.updated_at, items: [] };
+    }
+  }
+
+  /** Upsert and deduplicate caught BLOCK items, keeping newest first up to maxItems. */
+  async upsertFeedItems(
+    incoming: StoredCaughtItem[],
+    maxItems = 50,
+    key = "feed:caught:v1",
+  ): Promise<{ updatedAt: string; count: number; added: number; items: StoredCaughtItem[] }> {
+    const existing = await this.getFeed(key);
+    const map = new Map<string, StoredCaughtItem>();
+    const itemKey = (it: StoredCaughtItem) => it.chain + ":" + (it.chain === "base" ? it.address.toLowerCase() : it.address);
+
+    for (const it of existing.items) {
+      map.set(itemKey(it), it);
+    }
+    let added = 0;
+    for (const it of incoming) {
+      const k = itemKey(it);
+      const prev = map.get(k);
+      if (!prev) added++;
+      map.set(k, {
+        ...it,
+        symbol: it.symbol ?? prev?.symbol ?? null,
+        name: it.name ?? prev?.name ?? null,
+      });
+    }
+    const sorted = [...map.values()]
+      .sort((a, b) => Date.parse(b.caughtAt) - Date.parse(a.caughtAt))
+      .slice(0, maxItems);
+    const updatedAt = new Date().toISOString();
+    this.sql.exec(
+      "INSERT INTO kv (k, v, updated_at) VALUES (?, ?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v, updated_at = excluded.updated_at",
+      key,
+      JSON.stringify(sorted),
+      updatedAt,
+    );
+    return { updatedAt, count: sorted.length, added, items: sorted };
   }
 }

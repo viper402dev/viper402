@@ -10,6 +10,7 @@
 import type { Config } from "../config.js";
 import { cacheGet, cacheKey, cacheSet } from "./cache.js";
 import { fetchJson, UpstreamError } from "./upstream.js";
+import { DEFAULT_SELLABILITY_TIMEOUT_MS, mergeBaseSellability, probeBaseQuoteRoundtrip, type BaseQuoteRoundtrip, type SellabilityProbe } from "./sellability.js";
 
 export const EVM_ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
 const UPSTREAM_TIMEOUT_MS = 4500;
@@ -478,6 +479,7 @@ export interface BasePreflightReport {
   liquidity: { totalUsd: number | null; topPairUsd: number | null; volume24hUsd: number | null; pairCount: number; primaryDex: string | null; topPair: { dex: string | null; pairAddress: string | null; quoteSymbol: string | null; url: string | null; createdAt: string | null; ageDays: number | null } | null; lpHolderCount: number | null; lpLockedOrBurnedPct: number | null; source: string | null };
   holders: { source: string | null; count: number | null; top10Pct: number | null; top10EoaPct: number | null; ownerPct: number | null; creatorPct: number | null; top: { address: string; pct: number; isContract: boolean; isLocked: boolean; tag: string | null }[] };
   execution: { simulationSuccess: boolean | null; honeypot: boolean | null; honeypotReason: string | null; buyGas: string | null; sellGas: string | null; router: string | null; amountUsd: number | null; estPriceImpactPct: number | null; recommendedSlippageBps: number | null };
+  sellability: SellabilityProbe;
   sources: Record<"goplus" | "honeypotIs" | "dexscreener", { status: SourceStatus; ms: number; servedBy?: string; staleAgeS?: number; error?: string }>;
   latencyMs: number;
   cached: boolean;
@@ -491,6 +493,7 @@ export function scoreBaseToken(
   pairs: DsPair[] | null | undefined, dsStatus: SourceStatus, liqSourceName = "dexscreener",
   fallbackHolders?: GpHolder[] | null,
   bridge?: BaseBridgeClassification | null,
+  quoteProbe?: BaseQuoteRoundtrip | null,
 ): Omit<BasePreflightReport, "execution" | "latencyMs" | "cached" | "sources"> & { _hp: HoneypotResponse | null; _gp: GoPlusToken | null } {
   const addr = address.toLowerCase();
   const canon = BASE_CANONICAL[addr];
@@ -631,7 +634,27 @@ export function scoreBaseToken(
   if (c.selfdestruct) add(block, "SELFDESTRUCT", 90);
   if (c.cannotBuy) add(block, "CANNOT_BUY", 80);
   if (buyPct !== null && buyPct >= 15) add(block, "BUY_TAX_GTE_15", 85);
-  if (sellPct !== null && sellPct >= 15) add(block, "SELL_TAX_GTE_15", 85);
+  if (sellPct !== null && sellPct >= 25) add(block, "SELL_TAX_EXTREME", 95);
+  else if (sellPct !== null && sellPct >= 15) add(block, "SELL_TAX_GTE_15", 85);
+
+  const sellability = mergeBaseSellability({
+    buyTaxPct: round(buyPct),
+    sellTaxPct: round(sellPct),
+    isHoneypot: flag(g?.is_honeypot) === true || hpHoney,
+    cannotSellAll: Boolean(c.cannotSellAll),
+    hpSimulationSuccess: h?.simulationSuccess ?? null,
+    quote: quoteProbe ?? null,
+  });
+  if (sellability.checked && sellability.canSell === false && !block.includes("HONEYPOT") && !block.includes("CANNOT_SELL_ALL")) {
+    add(block, "UNSELLABLE_HONEYPOT", 100);
+  }
+  if (!canon && sellability.checked && sellability.estimatedRoundtripLossPct !== null) {
+    if (sellability.estimatedRoundtripLossPct > 50) {
+      add(block, "ROUNDTRIP_LOSS_EXTREME", 95);
+    } else if (sellability.estimatedRoundtripLossPct > 35) {
+      add(caution, "ROUNDTRIP_LOSS_HIGH", 35);
+    }
+  }
   if (!canon && totalUsd !== null && totalUsd < 1000) add(block, totalUsd <= 0 ? "NO_LIQUIDITY" : "LIQUIDITY_LT_1K", 80);
 
   if (canon) {
@@ -683,6 +706,7 @@ export function scoreBaseToken(
       canonical: Boolean(canon), ...(canon ? { canonicalNote: canon.note } : {}),
     },
     flags: [...block, ...caution], notes,
+    sellability,
     taxes: {
       buyPct: round(buyPct), sellPct: round(sellPct), transferPct: round(xferPct),
       source: gpBuy !== null && hpBuy !== null ? "max(goplus, honeypot.is)" : gpBuy !== null ? "goplus" : hpBuy !== null ? "honeypot.is" : null,
@@ -730,12 +754,17 @@ export async function runBasePreflight(cfg: Config, body: unknown): Promise<Base
     amountUsd = a;
   }
   const addr = address.toLowerCase();
-  const key = cacheKey("base-preflight-v1", addr);
+  const key = cacheKey("base-preflight-v2", addr);
   type Cached = Omit<BasePreflightReport, "execution" | "latencyMs" | "cached"> & { _exec: Omit<BasePreflightReport["execution"], "amountUsd" | "estPriceImpactPct" | "recommendedSlippageBps"> };
   let core = await cacheGet<Cached>(key);
   const cached = Boolean(core);
   if (!core) {
-    const [gp, hp, ds] = await Promise.all([withLastGood("goplus", addr, () => fetchGoPlus(cfg, addr)), withLastGood("honeypot", addr, () => fetchHoneypot(addr)), withLastGood("liquidity", addr, () => fetchLiquidity(addr))]);
+    const [gp, hp, ds, quoteProbe] = await Promise.all([
+      withLastGood("goplus", addr, () => fetchGoPlus(cfg, addr)),
+      withLastGood("honeypot", addr, () => fetchHoneypot(addr)),
+      withLastGood("liquidity", addr, () => fetchLiquidity(addr)),
+      probeBaseQuoteRoundtrip(addr, DEFAULT_SELLABILITY_TIMEOUT_MS).catch(() => null),
+    ]);
     const gpStatus: SourceStatus = gp.status === "ok" && !gp.value ? "not_found" : gp.status;
     const usable = (st: SourceStatus) => st === "ok" || st === "stale";
     if (!usable(gp.status) && !usable(hp.status) && hp.status !== "not_found") {
@@ -755,7 +784,7 @@ export async function runBasePreflight(cfg: Config, body: unknown): Promise<Base
       }
     }
     const bridge = bridgeInspection?.classification ?? null;
-    const s = scoreBaseToken(addr, gp.value, gpStatus, hp.value, hp.status, ds.value?.pairs, ds.status, ds.value?.source, hpHolders, bridge);
+    const s = scoreBaseToken(addr, gp.value, gpStatus, hp.value, hp.status, ds.value?.pairs, ds.status, ds.value?.source, hpHolders, bridge, quoteProbe);
     const { _hp, _gp, ...scored } = s;
     const rest = bridgeInspection ? { ...scored, bridgeCheck: bridgeInspection.check } : scored;
     void _gp;

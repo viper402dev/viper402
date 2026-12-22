@@ -6,6 +6,7 @@
 - API base URL: https://api.viper402.dev
 - Discovery catalog (schemas, pricing, payment details): https://api.viper402.dev/.well-known/x402
 - Health: https://api.viper402.dev/health
+- Live "Caught in the Wild" rug/honeypot feed (free, public JSON): https://api.viper402.dev/v1/feed/caught (web UI: https://viper402.dev/caught)
 - x402 version: 2
 - Payment scheme: exact
 - Networks (CAIP-2): solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp (Solana Mainnet) and eip155:8453 (Base Mainnet)
@@ -33,7 +34,7 @@ Input (application/json):
 - amountSol (number, default 1.0): trade size in SOL used for the live quote
 - side ("buy" | "sell", default "buy")
 
-Output fields: mint, verdict, riskScore, flags[], token2022Extensions[], holderMetrics{top10ConcentrationPct, slot0BundleDetected}, execution{priceImpactPct, recommendedSlippageBps, recommendedPriorityFeeMicroLamports, liquidityDepthSolEst, routeLabels[]}, cached, latencyMs
+Output fields: mint, verdict, riskScore, flags[], token2022Extensions[], holderMetrics{top10ConcentrationPct, slot0BundleDetected}, execution{priceImpactPct, recommendedSlippageBps, recommendedPriorityFeeMicroLamports, liquidityDepthSolEst, routeLabels[]}, sellability{checked, canSell, estimatedRoundtripLossPct, source, reason}, cached, latencyMs
 
 Example:
 curl -s -X POST https://api.viper402.dev/v1/preflight -H 'content-type: application/json' -d '{"mint":"JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN","amountSol":1,"side":"buy"}'

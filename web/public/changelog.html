@@ -112,9 +112,11 @@
       </a>
       <nav class="nav-links" aria-label="Primary">
         <a href="/#checker">Live Token Checker</a>
+        <a href="/caught">Caught Feed</a>
         <a href="/#endpoints">Endpoints</a>
         <a href="/#mcp">MCP Server</a>
         <a href="/#pricing">x402 Pricing</a>
+        <a href="/caught">Caught Feed</a>
         <a href="/compare">Compare</a>
         <a href="/faq">FAQ</a>
         <a href="/changelog" aria-current="page">Changelog</a>
@@ -131,6 +133,7 @@
         <article class="cl-day">
           <h2><time datetime="2026-12-22">December 22, 2026</time></h2>
           <ul>
+            <li><b>API v1.7.0 — Roundtrip sellability / honeypot tax probe &amp; live "Caught in the Wild" rug feed.</b> Added real-time buy→sell roundtrip sellability checks to both Solana (<code>/v1/preflight</code> via Jupiter reverse quotes) and Base (<code>/v1/base/preflight</code> combining GoPlus/Honeypot.is with live KyberSwap/ParaSwap reverse quotes), surfacing a structured <code>sellability</code> object and escalating unsellable traps (<code>UNSELLABLE_HONEYPOT</code>), extreme roundtrip losses (&gt;50%), and extreme sell taxes (&ge;25%) to <code>BLOCK</code>. Also launched the free public rug feed at <code>GET /v1/feed/caught</code> (auto-refreshed every 30 minutes) and <a href="/caught">viper402.dev/caught</a>.</li>
             <li><b><code>viper402-agentkit</code> 0.1.0 (Coinbase AgentKit plugin).</b> Published standalone npm package <code>viper402-agentkit</code> exporting <code>viper402ActionProvider()</code> (compatible with <code>@coinbase/agentkit</code> 0.10.x–0.11.x) covering all 10 Solana + Base pre-trade safety routes, with dual-rail Base/Solana x402 V2 USDC signing (<code>EVM_PRIVATE_KEY</code> / <code>SOLANA_PRIVATE_KEY</code>), zero-config free-tier fallback, and fail-closed <code>REFUSE</code> decisions on <code>BLOCK</code> or errors.</li>
           </ul>
         </article>
@@ -191,6 +194,7 @@
 
       <nav class="subnav" aria-label="More Viper402 pages">
         <a href="/">Home</a>
+        <a href="/caught">Caught Feed</a>
         <a href="/compare">Compare</a>
         <a href="/faq">FAQ</a>
         <a href="/changelog" aria-current="page">Changelog</a>
@@ -206,6 +210,7 @@
         <span class="wordmark">VIPER<span>402</span></span>
       </div>
       <nav aria-label="Footer">
+        <a href="/caught">Caught Feed</a>
         <a href="/compare">Compare</a>
         <a href="/faq">FAQ</a>
         <a href="/changelog">Changelog</a>

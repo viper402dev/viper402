@@ -4,6 +4,7 @@ import { cacheGet, cacheKey, cacheSet } from "./cache.js";
 import { deadline, fetchJson, jupiterHeaders, rpc } from "./upstream.js";
 import { address as solAddress, getAddressEncoder, getProgramDerivedAddress } from "@solana/kit";
 import { classifyHolder, type ExcludedHolding, type RawHolder } from "./holderRisk.js";
+import { DEFAULT_SELLABILITY_TIMEOUT_MS, probeSolanaSellability, type SellabilityProbe } from "./sellability.js";
 
 export const SOL_MINT = "So11111111111111111111111111111111111111112";
 const USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
@@ -40,6 +41,7 @@ export interface PreflightResult {
     liquidityDepthSolEst: number | null;
     routeLabels: string[];
   };
+  sellability: SellabilityProbe;
   cached: boolean;
   latencyMs: number;
 }
@@ -491,16 +493,17 @@ export async function runPreflight(cfg: Config, input: PreflightInput): Promise<
   const started = performance.now();
   const req = PreflightRequest.parse(input);
   const roundedAmount = req.amountSol.toFixed(3);
-  const key = cacheKey("preflight", cfg.network, req.mint, req.side, roundedAmount);
+  const key = cacheKey("preflight-v2", cfg.network, req.mint, req.side, roundedAmount);
 
   const hit = await cacheGet<PreflightResult>(key);
   if (hit) return { ...hit, cached: true, latencyMs: Math.round(performance.now() - started) };
 
   const budget = cfg.preflightBudgetMs;
-  const [a, b, c] = await Promise.allSettled([
+  const [a, b, c, d] = await Promise.allSettled([
     auditMint(cfg, req.mint, deadline(budget)),
     scanHolders(cfg, req.mint, deadline(budget)),
     scanExecution(cfg, req.mint, req.amountSol, req.side, deadline(budget)),
+    probeSolanaSellability(cfg, req.mint, Math.max(budget, DEFAULT_SELLABILITY_TIMEOUT_MS)),
   ]);
 
   const flags: string[] = [];
@@ -514,6 +517,22 @@ export async function runPreflight(cfg: Config, input: PreflightInput): Promise<
   if (h) { flags.push(...h.flags); score += h.score; } else { flags.push("HOLDER_SCAN_UNAVAILABLE"); score += 10; }
   const q = c.status === "fulfilled" ? c.value : null;
   if (q) { flags.push(...q.flags); hard.push(...q.hard); score += q.score; } else { flags.push("QUOTE_UNAVAILABLE"); score += 15; }
+
+  const sellability: SellabilityProbe = d.status === "fulfilled"
+    ? d.value
+    : { checked: false, canSell: null, estimatedRoundtripLossPct: null, source: "jupiter", reason: "Sellability probe unavailable" };
+  if (sellability.checked) {
+    if (sellability.canSell === false) {
+      hard.push("UNSELLABLE_HONEYPOT");
+    } else if (sellability.estimatedRoundtripLossPct !== null) {
+      if (sellability.estimatedRoundtripLossPct > 50) {
+        hard.push("ROUNDTRIP_LOSS_EXTREME");
+      } else if (sellability.estimatedRoundtripLossPct > 35) {
+        flags.push("ROUNDTRIP_LOSS_HIGH");
+        score += 35;
+      }
+    }
+  }
 
   score += hard.length * 50;
   const riskScore = Math.min(100, score);
@@ -539,6 +558,7 @@ export async function runPreflight(cfg: Config, input: PreflightInput): Promise<
       liquidityDepthSolEst: q?.depthSol ?? null,
       routeLabels: q?.routeLabels ?? [],
     },
+    sellability,
     cached: false,
     latencyMs: 0,
   };

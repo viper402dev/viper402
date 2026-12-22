@@ -36,5 +36,9 @@
 
   // Custom domain: viper402.dev must be an active zone on the deploying Cloudflare account.
   // Cloudflare creates the DNS record and TLS certificate for api.viper402.dev automatically.
+  "triggers": {
+    "crons": ["*/30 * * * *"]
+  },
+
   "routes": [{ "pattern": "api.viper402.dev", "custom_domain": true }]
 }

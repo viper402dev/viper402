@@ -329,4 +329,14 @@
 
   setChain("solana", false);
   syncPresets();
+  try {
+    var qs = new URLSearchParams(window.location.search);
+    var qAddr = (qs.get("address") || qs.get("mint") || "").trim();
+    var qChain = (qs.get("chain") || "").toLowerCase();
+    if (qAddr) {
+      if (qChain === "base" || qChain === "solana") setChain(qChain, false);
+      input.value = qAddr;
+      run();
+    }
+  } catch (e) {}
 })();

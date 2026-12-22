@@ -79,10 +79,10 @@ test("x402: without BASE_PAY_TO the challenge stays Solana-only", { skip: proces
   assert.equal(pr.accepts[0].network, SOL_NET);
 });
 
-test("discovery: /health and /.well-known/x402 list both payment networks; version 1.6.1", async () => {
+test("discovery: /health and /.well-known/x402 list both payment networks; version 1.7.0", async () => {
   const get = (p: string) => app.fetch(new Request("https://api.viper402.dev" + p), mkEnv(), ctx);
   const h = (await (await get("/health")).json()) as { version: string; paymentNetworks: { network: string; payTo: string }[] };
-  assert.equal(h.version, "1.6.1");
+  assert.equal(h.version, "1.7.0");
   // Updated: payment networks are listed Base first, matching the live 402 accepts[] order.
   assert.deepEqual(h.paymentNetworks.map((n) => [n.network, n.payTo]), [[BASE_NET, BASE_PAY_TO], [SOL_NET, SOL_PAY_TO]]);
   const wk = (await (await get("/.well-known/x402")).json()) as { payment: { network: string; networks: { network: string }[] } };

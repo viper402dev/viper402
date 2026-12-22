@@ -661,7 +661,7 @@ export function discoveryDocument(config: Config) {
     {
       resource: base + "/v1/preflight",
       method: "POST",
-      description: "Pre-execution Solana token safety + execution check: mint/freeze authority, Token-2022 extensions, holder concentration, creation-slot bundles, Jupiter price impact, recommended slippage & priority fee.",
+      description: "Pre-execution Solana token safety + execution check: mint/freeze authority, Token-2022 extensions, holder concentration, creation-slot bundles, real-time buy→sell roundtrip sellability/honeypot probe, Jupiter price impact, recommended slippage & priority fee.",
       price: config.priceUsd.preflight,
       inputSchema: preflightInputSchema,
       outputSchema: preflightOutputSchema,
@@ -873,6 +873,7 @@ export function openApiDocument(config: Config) {
       "/": free("discovery_root", "x402 discovery catalog"),
       "/.well-known/x402": free("discovery_well_known", "x402 discovery catalog"),
       "/openapi.json": free("openapi", "This OpenAPI document"),
+      "/v1/feed/caught": free("feed_caught", "Live Caught-in-the-Wild public feed of real Solana & Base BLOCK verdicts"),
       "/v1/preflight": paid(
         "preflight",
         "Solana token pre-trade safety + execution preflight",
@@ -922,7 +923,7 @@ export function openApiDocument(config: Config) {
       "/v1/base/preflight": paid(
         "base_preflight",
         "Base ERC-20 pre-trade safety preflight",
-        "Base (eip155:8453) ERC-20 safety check combining GoPlus contract permissions, Honeypot.is live buy/sell simulation and DexScreener Base liquidity into a SAFE/CAUTION/BLOCK verdict with risk score, taxes, contract flags, liquidity, holder concentration and optional price-impact estimate.",
+        "Base (eip155:8453) ERC-20 safety check combining GoPlus contract permissions, Honeypot.is live buy/sell simulation, real-time KyberSwap/ParaSwap roundtrip sellability probe, and DexScreener Base liquidity into a SAFE/CAUTION/BLOCK verdict with risk score, taxes, sellability, contract flags, liquidity, holder concentration and optional price-impact estimate.",
         config.priceUsd.basePreflight,
         basePreflightInputSchema,
         basePreflightOutputSchema,

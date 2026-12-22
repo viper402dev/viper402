@@ -366,6 +366,16 @@ test("base build-safe-swap: ERC-20 -> USDC with low allowance builds approvalTra
       return jsonRes(url.includes("/latest/dex/") ? { pairs: [pair] } : [pair]);
     }
     if (url.includes("kyberswap.com") && url.includes("/routes")) {
+      const u = new URL(url);
+      const tIn = (u.searchParams.get("tokenIn") ?? "").toLowerCase();
+      const amtIn = u.searchParams.get("amountIn") ?? "";
+      // Support both the 10 USDC sellability roundtrip probe and the 1e18 BRETT -> USDC swap quote
+      if (tIn === USDC.toLowerCase() && amtIn === "10000000") {
+        return jsonRes({ code: 0, data: { routerAddress: KYBER_ROUTER, routeSummary: { amountIn: amtIn, amountOut: "200000000000000000000", amountInUsd: "10", amountOutUsd: "9.98", gas: "250000", route: [[{ exchange: "uniswap-v3" }]] } } });
+      }
+      if (tIn === BRETT.toLowerCase() && amtIn === "200000000000000000000") {
+        return jsonRes({ code: 0, data: { routerAddress: KYBER_ROUTER, routeSummary: { amountIn: amtIn, amountOut: "9950000", amountInUsd: "9.98", amountOutUsd: "9.95", gas: "250000", route: [[{ exchange: "uniswap-v3" }]] } } });
+      }
       return jsonRes({ code: 0, data: { routerAddress: KYBER_ROUTER, routeSummary: { amountIn: "1000000000000000000", amountOut: "50000", amountInUsd: "0.05", amountOutUsd: "0.0499", gas: "250000", route: [[{ exchange: "uniswap-v3" }]] } } });
     }
     if (url.includes("kyberswap.com") && url.includes("/route/build")) {
