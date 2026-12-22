@@ -1,0 +1,74 @@
+{
+  "name": "viper402-agentkit",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Coinbase AgentKit ActionProvider for the Viper402 x402 Solana + Base pre-trade safety API: 10 actions (5 Solana + 5 Base) with dual-rail Base/Solana USDC x402 V2 payments and fail-closed safety",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "peerDependencies": {
+    "@coinbase/agentkit": ">=0.10.0 <1.0.0",
+    "zod": ">=3.22.0"
+  },
+  "dependencies": {
+    "@solana/kit": "^8.6.0",
+    "@x402/evm": "2.34.0",
+    "@x402/fetch": "^2.34.0",
+    "@x402/svm": "^2.34.0",
+    "viem": "^2.48.11"
+  },
+  "devDependencies": {
+    "@coinbase/agentkit": "^0.10.4",
+    "@types/node": "^22.20.8",
+    "typescript": "^5.9.3",
+    "zod": "^3.23.8"
+  },
+  "author": "Viper402 <dev@viper402.dev>",
+  "license": "MIT",
+  "homepage": "https://viper402.dev",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/viper402dev/viper402.git",
+    "directory": "agentkit"
+  },
+  "bugs": {
+    "url": "https://github.com/viper402dev/viper402/issues"
+  },
+  "keywords": [
+    "coinbase",
+    "agentkit",
+    "coinbase-agentkit",
+    "x402",
+    "viper402",
+    "solana",
+    "base",
+    "token-safety",
+    "rug-check",
+    "pre-trade",
+    "honeypot",
+    "holder-risk",
+    "transaction-simulation",
+    "wallet-security",
+    "ai-agents",
+    "usdc"
+  ],
+  "publishConfig": {
+    "access": "public"
+  }
+}

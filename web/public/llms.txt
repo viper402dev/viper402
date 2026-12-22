@@ -127,6 +127,7 @@ Input: { sender: string, tokenIn: string, tokenOut: string, amount: string, slip
 
 ## MCP
 - Package: viper402-mcp (stdio). Live on npm: npx -y viper402-mcp (https://www.npmjs.com/package/viper402-mcp). Source: https://github.com/viper402dev/viper402
+- Coinbase AgentKit plugin: viper402-agentkit. npm i viper402-agentkit @coinbase/agentkit (https://www.npmjs.com/package/viper402-agentkit). Exports viper402ActionProvider() wrapping all 10 Solana + Base routes with dual-rail Base (EVM_PRIVATE_KEY) and Solana (SOLANA_PRIVATE_KEY) x402 V2 USDC payments, automatic free-tier fallback when no key is set, and fail-closed BLOCK/error handling.
 - TypeScript SDK: viper402-sdk (zero dependencies). npm i viper402-sdk (https://www.npmjs.com/package/viper402-sdk). Viper402Client with preflight, batchPreflight, holderRisk, simulateTx, buildSafeSwap, basePreflight (Base ERC-20), health; Solana Agent Kit / Vercel AI SDK / LangChain tools (viper402-sdk/tools) and an ElizaOS plugin (viper402-sdk/eliza).
 - Tools (10 total): preflight_token ($0.01), batch_preflight_tokens ($0.04), holder_risk ($0.025), simulate_tx ($0.02), build_safe_swap ($0.015), base_preflight_token ($0.01), base_batch_preflight_tokens ($0.04), base_holder_risk ($0.025), base_simulate_tx ($0.02), base_build_safe_swap ($0.015)
 - Env: VIPER402_API_URL=https://api.viper402.dev, SOLANA_PRIVATE_KEY (optional; without it the server opts in to the free tier via X-Viper402-Free-Tier: 1), VIPER402_MAX_PRICE_USDC (default 0.05)
