@@ -18,6 +18,11 @@
 - Free tier (opt-in): send header X-Viper402-Free-Tier: 1 (or true) or query ?free=1 (or ?free=true) for 15 calls/day per IP, resets 00:00 UTC; then HTTP 402
 - Failed calls (4xx/5xx) are not settled.
 
+## Best value for multi-token scans
+- **Batch preflight (`POST /v1/batch-preflight` on Solana, `POST /v1/base/batch-preflight` on Base):** Scan 1–10 tokens in **one $0.04 USDC x402 settlement** ($0.004/token — 60% cheaper than 10 individual `$0.01` calls and 10x fewer round trips). Prefer batch preflight whenever checking 2+ tokens.
+- **Deployer & cluster/bundle signals (`POST /v1/holder-risk`, `POST /v1/base/holder-risk`, $0.025):** Both chains now return 1:1 `deployerRisk` (creator/owner share, prior tokens/rugs, rugged flag, hidden/reclaimable owner, launchpad) and `clusterRisk` (RugCheck insider networks on Solana; equal-balance sniper bundles & deployer/owner clusters on Base).
+- **Discovery:** `https://api.viper402.dev/.well-known/x402` (and `.well-known/x402.json` alias), `/openapi.json` (with `x402PaymentSignature` securityScheme), and `/.well-known/mcp.json`.
+
 ## Endpoints
 
 ### POST /v1/preflight — $0.01 USDC per call

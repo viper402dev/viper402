@@ -19,7 +19,7 @@ import { createKeyPairSignerFromBytes, getBase58Encoder } from "@solana/kit";
 import { createMcpServer, type ToolResult } from "./rpc.js";
 import { buildTools } from "./tools.js";
 
-const VERSION = "0.6.0";
+const VERSION = "0.7.0";
 
 const API = (process.env.VIPER402_API_URL ?? "https://api.viper402.dev").replace(/\/+$/, "");
 const MAX_ATOMIC = BigInt(Math.round(Number(process.env.VIPER402_MAX_PRICE_USDC ?? "0.05") * 1e6));
@@ -59,7 +59,7 @@ async function call(f: typeof fetch, path: string, body: unknown, paid: boolean)
   if (remaining !== null) meta.freeTierRemaining = Number(remaining);
   const pr = res.headers.get("payment-response");
   if (pr) { try { meta.payment = decodePaymentResponseHeader(pr); } catch { /* ignore */ } }
-  if (res.status === 402 && !paid) meta.hint = "Free tier exhausted. Set SOLANA_PRIVATE_KEY (wallet holding USDC) to pay per call via x402.";
+  if (res.status === 402) meta.hint = paid ? "x402 payment was not settled (check Solana USDC balance and VIPER402_MAX_PRICE_USDC cap, default $0.05). Tip: use batch_preflight_tokens ($0.04 for up to 10 tokens) to minimize settlements." : "Free tier exhausted (15/day per IP, resets 00:00 UTC). Set SOLANA_PRIVATE_KEY (Solana wallet holding USDC) to pay per call via x402, or call https://api.viper402.dev directly with Base or Solana USDC.";
   return { content: [{ type: "text" as const, text: JSON.stringify({ ...meta, result: json }, null, 2) }], isError: !res.ok };
 }
 

@@ -204,9 +204,41 @@ export const holderRiskInputSchema = {
 } as const;
 
 const pctOrNull = { type: ["number", "null"] } as const;
+const deployerRiskSchema = {
+  type: "object",
+  description: "Deployer/creator concentration, prior deployment/rug history and owner privilege signals (1:1 Solana + Base parity).",
+  properties: {
+    deployerAddress: { type: ["string", "null"] },
+    deployerPct: pctOrNull,
+    ownerAddress: { type: ["string", "null"] },
+    ownerPct: pctOrNull,
+    priorTokensDeployed: { type: ["integer", "null"] },
+    ruggedFlag: { type: "boolean" },
+    hiddenOrReclaimableOwner: { type: "boolean" },
+    launchpad: { type: ["string", "null"] },
+    flags: { type: "array", items: { type: "string" } },
+    source: { type: "string", enum: ["rugcheck", "goplus", "onchain", "unavailable"] },
+  },
+} as const;
+
+const clusterRiskSchema = {
+  type: "object",
+  description: "Insider network, sniper-bundle and deployer/owner cluster signals (1:1 Solana + Base parity).",
+  properties: {
+    detected: { type: "boolean" },
+    networkCount: { type: "integer" },
+    insiderAccountCount: { type: "integer" },
+    clusteredSupplyPct: pctOrNull,
+    largestClusterPct: pctOrNull,
+    lpLockedPct: pctOrNull,
+    flags: { type: "array", items: { type: "string" } },
+    source: { type: "string", enum: ["rugcheck", "goplus", "heuristic", "unavailable"] },
+  },
+} as const;
+
 export const holderRiskOutputSchema = {
   type: "object",
-  required: ["mint", "verdict", "riskScore", "flags", "supply", "concentration", "whales", "lp", "topHolders", "cached", "latencyMs"],
+  required: ["mint", "verdict", "riskScore", "flags", "supply", "concentration", "whales", "lp", "deployerRisk", "clusterRisk", "topHolders", "cached", "latencyMs"],
   properties: {
     mint: { type: "string" },
     verdict: { type: "string", enum: ["SAFE", "CAUTION", "BLOCK"] },
@@ -243,6 +275,8 @@ export const holderRiskOutputSchema = {
         },
       },
     },
+    deployerRisk: deployerRiskSchema,
+    clusterRisk: clusterRiskSchema,
     topHolders: {
       type: "array",
       maxItems: 10,
@@ -462,7 +496,7 @@ export const baseHolderRiskInputSchema = {
 
 export const baseHolderRiskOutputSchema = {
   type: "object",
-  required: ["chain", "address", "verdict", "riskScore", "flags", "concentration", "whales", "lp", "holders", "sources", "cached", "latencyMs"],
+  required: ["chain", "address", "verdict", "riskScore", "flags", "concentration", "whales", "lp", "deployerRisk", "clusterRisk", "holders", "sources", "cached", "latencyMs"],
   properties: {
     chain: { type: "string", enum: ["base"] },
     address: { type: "string" },
@@ -479,6 +513,8 @@ export const baseHolderRiskOutputSchema = {
     creatorPct: { type: ["number", "null"] },
     ownerPct: { type: ["number", "null"] },
     burnPct: { type: "number" },
+    deployerRisk: deployerRiskSchema,
+    clusterRisk: clusterRiskSchema,
     holders: { type: "array", items: { type: "object" } },
     sources: { type: "object" },
     cached: { type: "boolean" },
@@ -634,7 +670,7 @@ export function discoveryDocument(config: Config) {
     {
       resource: base + "/v1/batch-preflight",
       method: "POST",
-      description: "Batch pre-trade safety preflight for up to 10 Solana mints in one call: per-mint SAFE/CAUTION/BLOCK verdicts, risk scores and execution hints, plus summary counts. Failed mints are isolated as verdict ERROR.",
+      description: "Best value for scanning 2+ tokens ($0.04 USDC for up to 10 Solana mints in one x402 settlement — $0.004/token, 60% cheaper than single calls): per-mint SAFE/CAUTION/BLOCK verdicts, risk scores and execution hints, plus summary counts. Failed mints are isolated as verdict ERROR.",
       price: config.priceUsd.batchPreflight,
       inputSchema: batchInputSchema,
       outputSchema: batchOutputSchema,
@@ -643,7 +679,7 @@ export function discoveryDocument(config: Config) {
     {
       resource: base + "/v1/holder-risk",
       method: "POST",
-      description: "Top-holder, whale and LP concentration for a Solana mint: resolves the top 20 token-account owners on-chain, separates DEX pools / protocol vaults / PDAs from EOAs, and returns top1/5/10/20 concentration (raw and EOA-only), HHI, whale counts, LP %, top 10 holders and a SAFE/CAUTION/BLOCK verdict.",
+      description: "Top-holder, whale, deployer/creator and insider-cluster risk for a Solana mint: resolves top 20 owners on-chain, separates DEX pools / protocol vaults / PDAs from EOAs, enriches with RugCheck deployer holdings, prior token count, rugged status and insider networks (deployerRisk + clusterRisk), and returns a SAFE/CAUTION/BLOCK verdict.",
       price: config.priceUsd.holderRisk,
       inputSchema: holderRiskInputSchema,
       outputSchema: holderRiskOutputSchema,
@@ -681,7 +717,7 @@ export function discoveryDocument(config: Config) {
       resource: base + "/v1/base/batch-preflight",
       method: "POST",
       chain: "base",
-      description: "Batch Base (eip155:8453) ERC-20 pre-trade safety preflight for up to 10 token addresses in one call: per-token SAFE/CAUTION/BLOCK verdicts plus summary counts. Single-token errors are isolated as verdict ERROR.",
+      description: "Best value for scanning 2+ Base tokens ($0.04 USDC for up to 10 Base ERC-20 addresses in one x402 settlement — $0.004/token, 60% cheaper than single calls): per-token SAFE/CAUTION/BLOCK verdicts plus summary counts. Single-token errors are isolated as verdict ERROR.",
       price: config.priceUsd.baseBatchPreflight,
       inputSchema: baseBatchInputSchema,
       outputSchema: baseBatchOutputSchema,
@@ -691,7 +727,7 @@ export function discoveryDocument(config: Config) {
       resource: base + "/v1/base/holder-risk",
       method: "POST",
       chain: "base",
-      description: "Base (eip155:8453) top-holder, whale & LP concentration risk: combines GoPlus token_security, Honeypot.is top-50 holders, DexScreener pair labeling and on-chain eth_getCode checks into raw and EOA concentration, HHI, LP lock %, creator/owner share and a SAFE/CAUTION/BLOCK verdict.",
+      description: "Base (eip155:8453) top-holder, whale, deployer & sniper-bundle cluster risk: combines GoPlus token_security, Honeypot.is top-50 holders, DexScreener pair labeling and on-chain eth_getCode checks into raw/EOA concentration, HHI, LP lock %, deployerRisk (creator/owner share, hidden/reclaimable owner, serial rugger) and clusterRisk (equal-balance sniper bundles, deployer/owner clusters) with a SAFE/CAUTION/BLOCK verdict.",
       price: config.priceUsd.baseHolderRisk,
       inputSchema: baseHolderRiskInputSchema,
       outputSchema: baseHolderRiskOutputSchema,

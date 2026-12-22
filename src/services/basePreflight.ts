@@ -250,7 +250,7 @@ export type GoPlusToken = Partial<Record<
   "selfdestruct" | "is_blacklisted" | "cannot_sell_all" | "cannot_buy" | "transfer_pausable" | "trading_cooldown" |
   "is_anti_whale" | "external_call" | "owner_address" | "creator_address" | "owner_percent" | "creator_percent" |
   "slippage_modifiable" | "personal_slippage_modifiable" | "trust_list" | "honeypot_with_same_creator" | "lp_holder_count", string | null>> & {
-  is_in_cex?: { listed?: string; cex_list?: string[] };
+  is_in_dex?: string; is_in_cex?: { listed?: string; cex_list?: string[] };
   holders?: GpHolder[]; lp_holders?: GpHolder[]; dex?: GpDex[];
 };
 type GoPlusResponse = { code?: number; message?: string; result?: Record<string, GoPlusToken> };

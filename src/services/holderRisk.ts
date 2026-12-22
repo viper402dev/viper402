@@ -4,6 +4,8 @@ import type { Config } from "../config.js";
 import { cacheGet, cacheKey, cacheSet } from "./cache.js";
 import { deadline, rpc } from "./upstream.js";
 import { SOL_MINT, VERIFIED_LST_MINT_AUTHORITIES } from "./preflight.js";
+import { emptyClusterRisk, emptyDeployerRisk, type ClusterRisk, type DeployerRisk } from "./holderRiskSignals.js";
+export type { ClusterRisk, DeployerRisk } from "./holderRiskSignals.js";
 
 /**
  * POST /v1/holder-risk: top-holder, whale and LP concentration for a Solana SPL / Token-2022 mint.
@@ -66,6 +68,8 @@ export interface HolderRiskResult {
   whales: { eoaOver2Pct: number; eoaOver5Pct: number; eoaOver10Pct: number };
   lp: { detectedInTop20: number; totalLpPct: number; accounts: { tokenAccount: string; owner: string | null; label: string; pct: number }[] };
   knownHoldings?: { totalPct: number; accounts: ExcludedHolding[] };
+  deployerRisk: DeployerRisk;
+  clusterRisk: ClusterRisk;
   topHolders: HolderRow[];
   holdersAnalyzed: number;
   cached: boolean;
@@ -204,6 +208,27 @@ const pctOf = (amount: bigint, total: bigint) => (total > 0n ? Number((amount * 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const sum = (xs: bigint[]) => xs.reduce((s, x) => s + x, 0n);
 
+export interface RugCheckInsiderNetwork {
+  id?: string;
+  size?: number;
+  activeAccounts?: number;
+  type?: string;
+  tokenAmount?: number | string;
+  currentHolding?: number | string;
+}
+
+export interface RugCheckEnrichment {
+  creator: string | null;
+  creatorBalanceRaw: bigint | null;
+  creatorTokensCount: number | null;
+  graphInsidersDetected: number;
+  insiderNetworks: RugCheckInsiderNetwork[];
+  rugged: boolean;
+  launchpad: string | null;
+  lpLockedPct: number | null;
+  riskNames: string[];
+}
+
 export interface AnalyzeInput {
   mint: string;
   supplyRaw: bigint;
@@ -213,6 +238,7 @@ export interface AnalyzeInput {
   tokenProgram: "spl-token" | "token-2022";
   holders: RawHolder[];
   ownerResolutionPartial?: boolean;
+  rugcheck?: RugCheckEnrichment | null;
 }
 
 /** Deterministic metrics + scoring (pure; unit-tested). */
@@ -268,6 +294,8 @@ export function analyzeHolders(inp: AnalyzeInput): Omit<HolderRiskResult, "cache
       concentration: emptyConc,
       whales: { eoaOver2Pct: 0, eoaOver5Pct: 0, eoaOver10Pct: 0 },
       lp: { detectedInTop20: lpAccts.length, totalLpPct: 0, accounts: lpAccts.map((h) => ({ tokenAccount: h.tokenAccount, owner: h.owner, label: h.label ?? "LP", pct: 0 })) },
+      deployerRisk: emptyDeployerRisk("onchain"),
+      clusterRisk: emptyClusterRisk("unavailable"),
       topHolders: topHolders.map((t) => ({ ...t, pct: 0 })),
     };
   }
@@ -281,6 +309,8 @@ export function analyzeHolders(inp: AnalyzeInput): Omit<HolderRiskResult, "cache
       concentration: emptyConc,
       whales: { eoaOver2Pct: 0, eoaOver5Pct: 0, eoaOver10Pct: 0 },
       lp: { detectedInTop20: lpAccts.length, totalLpPct: 0, accounts: [] },
+      deployerRisk: emptyDeployerRisk("onchain"),
+      clusterRisk: emptyClusterRisk("unavailable"),
       topHolders,
     };
   }
@@ -340,6 +370,102 @@ export function analyzeHolders(inp: AnalyzeInput): Omit<HolderRiskResult, "cache
   if (pdaPct > 40) { flags.push("HIGH_UNRECOGNIZED_PDA_CONCENTRATION"); score += 15; }
   if (lp.detectedInTop20 === 0 && !lst && !isIssuer) { flags.push("NO_RECOGNIZED_LP_IN_TOP20"); score += 10; }
   else if (lp.detectedInTop20 > 0) flags.push("LP_DETECTED");
+  // ---- deployer & insider cluster signals (RugCheck enrichment + on-chain authorities) ----
+  const rc = inp.rugcheck ?? null;
+  const deployerFlags: string[] = [];
+  const clusterFlags: string[] = [];
+
+  const creatorAddr = rc?.creator ?? null;
+  let deployerPct: number | null = null;
+  if (rc?.creatorBalanceRaw !== null && rc?.creatorBalanceRaw !== undefined && total > 0n) {
+    deployerPct = round2(Math.min(100, pctOf(rc.creatorBalanceRaw, total)));
+  }
+  if (creatorAddr) {
+    const matchedCreatorAmt = sum(classified.filter((h) => h.owner === creatorAddr).map((h) => h.amount));
+    if (matchedCreatorAmt > 0n) {
+      const onchainCreatorPct = round2(Math.min(100, pctOf(matchedCreatorAmt, total)));
+      deployerPct = deployerPct === null ? onchainCreatorPct : Math.max(deployerPct, onchainCreatorPct);
+    }
+  }
+  const activeOwnerAddr = inp.mintAuthority ?? inp.freezeAuthority ?? null;
+  let ownerPct: number | null = null;
+  if (activeOwnerAddr) {
+    const matchedOwnerAmt = sum(classified.filter((h) => h.owner === activeOwnerAddr).map((h) => h.amount));
+    if (matchedOwnerAmt > 0n) ownerPct = round2(Math.min(100, pctOf(matchedOwnerAmt, total)));
+  }
+  const hiddenOrReclaimableOwner = Boolean(inp.mintAuthority && !lst && !isIssuer);
+  const ruggedFlag = Boolean(rc?.rugged);
+  const priorTokensDeployed = rc ? rc.creatorTokensCount : null;
+
+  if (!isIssuer) {
+    if (ruggedFlag) { deployerFlags.push("RUGCHECK_RUGGED"); hard.push("RUGCHECK_RUGGED"); }
+    if (deployerPct !== null && deployerPct >= 20) { deployerFlags.push("DEPLOYER_HOLDING_CRITICAL"); score += 25; }
+    else if (deployerPct !== null && deployerPct >= 5) { deployerFlags.push("DEPLOYER_HOLDING_HIGH"); score += 12; }
+    if (priorTokensDeployed !== null && priorTokensDeployed >= 5) { deployerFlags.push("SERIAL_DEPLOYER"); score += 12; }
+    else if (priorTokensDeployed !== null && priorTokensDeployed >= 2) { deployerFlags.push("REPEAT_DEPLOYER"); score += 5; }
+  }
+
+  const deployerRisk: DeployerRisk = {
+    deployerAddress: creatorAddr,
+    deployerPct,
+    ownerAddress: activeOwnerAddr,
+    ownerPct,
+    priorTokensDeployed,
+    ruggedFlag,
+    hiddenOrReclaimableOwner,
+    launchpad: rc?.launchpad ?? null,
+    flags: deployerFlags,
+    source: rc ? "rugcheck" : (activeOwnerAddr ? "onchain" : "unavailable"),
+  };
+
+  let clusterRisk: ClusterRisk;
+  if (rc) {
+    const nets = rc.insiderNetworks ?? [];
+    const networkCount = nets.length;
+    const netAccts = nets.reduce((acc, n) => acc + Math.max(Number(n.size) || 0, Number(n.activeAccounts) || 0), 0);
+    const insiderAccountCount = Math.max(rc.graphInsidersDetected || 0, netAccts);
+    const toBigIntSafe = (v: number | string | undefined): bigint => {
+      if (v === undefined || v === null) return 0n;
+      try {
+        if (typeof v === "string" && /^\d+$/.test(v.trim())) return BigInt(v.trim());
+        if (typeof v === "number" && Number.isFinite(v) && v >= 0) return BigInt(Math.trunc(v));
+      } catch { /* ignore */ }
+      return 0n;
+    };
+    const netHoldings = nets.map((n) => toBigIntSafe(n.currentHolding ?? n.tokenAmount));
+    const totalClusterRaw = sum(netHoldings);
+    const maxClusterRaw = netHoldings.reduce((m, x) => (x > m ? x : m), 0n);
+    const clusteredSupplyPct = networkCount > 0 && total > 0n ? round2(Math.min(100, pctOf(totalClusterRaw, total))) : null;
+    const largestClusterPct = networkCount > 0 && total > 0n ? round2(Math.min(100, pctOf(maxClusterRaw, total))) : null;
+    const hasRiskCluster = (rc.riskNames ?? []).some((n) => /insider|bundle|sniper|cluster/i.test(n));
+    const hasScamRisk = (rc.riskNames ?? []).some((n) => /copycat|fake|honeypot/i.test(n));
+    const detected = networkCount > 0 || insiderAccountCount > 0 || hasRiskCluster;
+
+    if (!isIssuer) {
+      if (clusteredSupplyPct !== null && clusteredSupplyPct >= 25) { clusterFlags.push("INSIDER_CLUSTER_CRITICAL"); score += 25; }
+      else if (clusteredSupplyPct !== null && clusteredSupplyPct >= 10) { clusterFlags.push("INSIDER_CLUSTER_HIGH"); score += 15; }
+      else if (detected) { clusterFlags.push("INSIDER_NETWORK_DETECTED"); score += 8; }
+      if (hasScamRisk) { clusterFlags.push("RUGCHECK_SCAM_PATTERN"); score += 15; }
+    }
+
+    clusterRisk = {
+      detected,
+      networkCount,
+      insiderAccountCount,
+      clusteredSupplyPct,
+      largestClusterPct,
+      lpLockedPct: rc.lpLockedPct,
+      flags: clusterFlags,
+      source: "rugcheck",
+    };
+  } else {
+    clusterRisk = emptyClusterRisk("unavailable");
+  }
+
+  for (const f of [...deployerFlags, ...clusterFlags]) {
+    if (f !== "RUGCHECK_RUGGED" && !flags.includes(f)) flags.push(f);
+  }
+
   if (isIssuer) {
     // Fiat-backed issuer stablecoins are redeemable 1:1; holder concentration (exchanges, issuer treasury)
     // doesn't create dump risk, so concentration flags stay informational and are not scored.
@@ -351,7 +477,7 @@ export function analyzeHolders(inp: AnalyzeInput): Omit<HolderRiskResult, "cache
   score += hard.length * 50;
   const riskScore = Math.min(100, score);
   const verdict: HolderRiskVerdict = hard.length > 0 || riskScore >= 70 ? "BLOCK" : riskScore >= 30 ? "CAUTION" : "SAFE";
-  return { ...base, verdict, riskScore, flags: [...hard, ...flags], concentration, whales, lp, knownHoldings, topHolders };
+  return { ...base, verdict, riskScore, flags: [...hard, ...flags], concentration, whales, lp, knownHoldings, deployerRisk, clusterRisk, topHolders };
 }
 
 export class HolderRiskInputError extends Error {
@@ -363,6 +489,75 @@ type Largest = { value: { address: string; amount: string }[] };
 type MultiParsed = { value: (null | { owner: string; data: { parsed?: { info?: { owner?: string } } } | [string, string] })[] };
 type MultiRaw = { value: (null | { owner: string; executable: boolean })[] };
 
+const RUGCHECK_MAX_BYTES = 4_500_000;
+const RUGCHECK_TIMEOUT_MS = 2800;
+
+interface RugCheckRawReport {
+  creator?: string | null;
+  creatorBalance?: number | string | null;
+  creatorTokens?: unknown[] | null;
+  graphInsidersDetected?: number | null;
+  insiderNetworks?: RugCheckInsiderNetwork[] | null;
+  rugged?: boolean | null;
+  launchpad?: string | { name?: string } | null;
+  lpLockedPct?: number | null;
+  markets?: { lp?: { lpLockedPct?: number | null } | null }[] | null;
+  risks?: { name?: string }[] | null;
+}
+
+export async function fetchRugCheckEnrichment(mint: string, timeoutMs = RUGCHECK_TIMEOUT_MS): Promise<RugCheckEnrichment | null> {
+  try {
+    const res = await fetch(`https://api.rugcheck.xyz/v1/tokens/${encodeURIComponent(mint)}/report`, {
+      headers: { "user-agent": "Viper402/1.6 (+https://viper402.dev)", accept: "application/json" },
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!res.ok) return null;
+    const lenHdr = res.headers.get("content-length");
+    if (lenHdr && Number(lenHdr) > RUGCHECK_MAX_BYTES) return null;
+    const data = (await res.json()) as RugCheckRawReport;
+    if (!data || typeof data !== "object") return null;
+
+    let creatorBalanceRaw: bigint | null = null;
+    if (data.creatorBalance !== undefined && data.creatorBalance !== null) {
+      try {
+        if (typeof data.creatorBalance === "string" && /^\d+$/.test(data.creatorBalance.trim())) {
+          creatorBalanceRaw = BigInt(data.creatorBalance.trim());
+        } else if (typeof data.creatorBalance === "number" && Number.isFinite(data.creatorBalance) && data.creatorBalance >= 0) {
+          creatorBalanceRaw = BigInt(Math.trunc(data.creatorBalance));
+        }
+      } catch { creatorBalanceRaw = null; }
+    }
+
+    const launchpad = typeof data.launchpad === "string"
+      ? data.launchpad
+      : (data.launchpad && typeof data.launchpad === "object" && typeof data.launchpad.name === "string" ? data.launchpad.name : null);
+
+    let lpLockedPct: number | null = typeof data.lpLockedPct === "number" && Number.isFinite(data.lpLockedPct)
+      ? round2(data.lpLockedPct)
+      : null;
+    if (lpLockedPct === null && Array.isArray(data.markets)) {
+      const locked = data.markets
+        .map((m) => m?.lp?.lpLockedPct)
+        .filter((v): v is number => typeof v === "number" && Number.isFinite(v));
+      if (locked.length > 0) lpLockedPct = round2(Math.max(...locked));
+    }
+
+    return {
+      creator: typeof data.creator === "string" && data.creator.trim() ? data.creator.trim() : null,
+      creatorBalanceRaw,
+      creatorTokensCount: Array.isArray(data.creatorTokens) ? data.creatorTokens.length : null,
+      graphInsidersDetected: typeof data.graphInsidersDetected === "number" && Number.isFinite(data.graphInsidersDetected) ? data.graphInsidersDetected : 0,
+      insiderNetworks: Array.isArray(data.insiderNetworks) ? data.insiderNetworks.slice(0, 25) : [],
+      rugged: Boolean(data.rugged),
+      launchpad,
+      lpLockedPct,
+      riskNames: Array.isArray(data.risks) ? data.risks.map((r) => r?.name).filter((n): n is string => typeof n === "string") : [],
+    };
+  } catch {
+    return null;
+  }
+}
+
 export async function runHolderRisk(cfg: Config, input: HolderRiskInput): Promise<HolderRiskResult> {
   const started = performance.now();
   const req = HolderRiskRequest.parse(input);
@@ -371,6 +566,11 @@ export async function runHolderRisk(cfg: Config, input: HolderRiskInput): Promis
   if (hit) return { ...hit, cached: true, latencyMs: Math.round(performance.now() - started) };
 
   const signal = deadline(Math.max(cfg.preflightBudgetMs * 4, 4000));
+  // Start RugCheck enrichment in parallel (graceful degradation if slow/unavailable; skipped for native SOL)
+  const rcPromise = req.mint === SOL_MINT
+    ? Promise.resolve(null)
+    : fetchRugCheckEnrichment(req.mint, Math.min(Math.max(cfg.preflightBudgetMs * 2, 2200), RUGCHECK_TIMEOUT_MS));
+
   // Round trip 1
   const [mintInfo, largest] = await Promise.all([
     rpc<ParsedMint>(cfg, "getAccountInfo", [req.mint, { encoding: "jsonParsed", commitment: "confirmed" }], signal),
@@ -417,6 +617,7 @@ export async function runHolderRisk(cfg: Config, input: HolderRiskInput): Promis
     }
   }
 
+  const rugcheck = await rcPromise;
   const analysis = analyzeHolders({
     mint: req.mint,
     supplyRaw,
@@ -426,6 +627,7 @@ export async function runHolderRisk(cfg: Config, input: HolderRiskInput): Promis
     tokenProgram: v.owner === TOKEN_2022_PROGRAM ? "token-2022" : "spl-token",
     holders,
     ownerResolutionPartial,
+    rugcheck,
   });
   const result: HolderRiskResult = { ...analysis, cached: false, latencyMs: 0 };
   if (!ownerResolutionPartial) await cacheSet(key, result, cfg.cacheTtlSeconds);

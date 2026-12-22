@@ -308,3 +308,108 @@ test("preflight holder concentration: unknown whales still flagged HIGH (>50%) a
   assert.ok(rElev.flags.includes("TOP10_CONCENTRATION_ELEVATED"));
   assert.equal(rElev.score, 12);
 });
+
+
+test("analyzeHolders: RugCheck deployerRisk & clusterRisk signals score and flag accurately", () => {
+  const res = analyzeHolders({
+    ...base,
+    holders: [
+      { tokenAccount: ACC(1), amount: 150_000_000n, owner: POOL_OWNER_WHIRLPOOL, ownerProgram: "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc", ownerExecutable: false },
+      eoa(2, 40_000_000n),
+      eoa(3, 30_000_000n),
+    ],
+    rugcheck: {
+      creator: EOAS[0],
+      creatorBalanceRaw: 220_000_000n, // 22%
+      creatorTokensCount: 6,
+      graphInsidersDetected: 42,
+      insiderNetworks: [
+        { id: "net-1", size: 30, type: "transfer", currentHolding: 180_000_000n.toString() }, // 18%
+        { id: "net-2", size: 12, type: "trade", currentHolding: 90_000_000n.toString() }, // 9%
+      ],
+      rugged: false,
+      launchpad: "pump.fun",
+      lpLockedPct: 88.5,
+      riskNames: ["Copycat token"],
+    },
+  });
+  assert.equal(res.deployerRisk.source, "rugcheck");
+  assert.equal(res.deployerRisk.deployerAddress, EOAS[0]);
+  assert.equal(res.deployerRisk.deployerPct, 22);
+  assert.equal(res.deployerRisk.priorTokensDeployed, 6);
+  assert.equal(res.deployerRisk.launchpad, "pump.fun");
+  assert.ok(res.deployerRisk.flags.includes("DEPLOYER_HOLDING_CRITICAL"));
+  assert.ok(res.deployerRisk.flags.includes("SERIAL_DEPLOYER"));
+
+  assert.equal(res.clusterRisk.source, "rugcheck");
+  assert.equal(res.clusterRisk.detected, true);
+  assert.equal(res.clusterRisk.networkCount, 2);
+  assert.equal(res.clusterRisk.insiderAccountCount, 42);
+  assert.equal(res.clusterRisk.clusteredSupplyPct, 27);
+  assert.equal(res.clusterRisk.largestClusterPct, 18);
+  assert.equal(res.clusterRisk.lpLockedPct, 88.5);
+  assert.ok(res.clusterRisk.flags.includes("INSIDER_CLUSTER_CRITICAL"));
+  assert.ok(res.clusterRisk.flags.includes("RUGCHECK_SCAM_PATTERN"));
+  assert.equal(res.verdict, "BLOCK");
+});
+
+test("analyzeHolders: RugCheck rugged flag forces BLOCK; missing RugCheck degrades gracefully", () => {
+  const rugged = analyzeHolders({
+    ...base,
+    holders: [eoa(1, 20_000_000n)],
+    rugcheck: {
+      creator: EOAS[1],
+      creatorBalanceRaw: 0n,
+      creatorTokensCount: 1,
+      graphInsidersDetected: 0,
+      insiderNetworks: [],
+      rugged: true,
+      launchpad: null,
+      lpLockedPct: 0,
+      riskNames: [],
+    },
+  });
+  assert.equal(rugged.deployerRisk.ruggedFlag, true);
+  assert.ok(rugged.flags.includes("RUGCHECK_RUGGED"));
+  assert.equal(rugged.verdict, "BLOCK");
+
+  const fallback = analyzeHolders({
+    ...base,
+    holders: [
+      { tokenAccount: ACC(1), amount: 200_000_000n, owner: POOL_OWNER_WHIRLPOOL, ownerProgram: "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc", ownerExecutable: false },
+      eoa(2, 20_000_000n),
+    ],
+    rugcheck: null,
+  });
+  assert.equal(fallback.deployerRisk.source, "unavailable");
+  assert.equal(fallback.clusterRisk.source, "unavailable");
+  assert.equal(fallback.clusterRisk.detected, false);
+  assert.equal(fallback.verdict, "SAFE");
+});
+
+test("analyzeHolders: issuer stablecoin (USDC) stays SAFE score 0 even with RugCheck fields", () => {
+  const usdc = analyzeHolders({
+    mint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    supplyRaw: SUPPLY,
+    decimals: 6,
+    mintAuthority: EOAS[0],
+    freezeAuthority: EOAS[0],
+    tokenProgram: "spl-token",
+    holders: [eoa(1, 300_000_000n)],
+    rugcheck: {
+      creator: EOAS[0],
+      creatorBalanceRaw: 300_000_000n,
+      creatorTokensCount: 10,
+      graphInsidersDetected: 50,
+      insiderNetworks: [{ id: "n1", size: 50, currentHolding: "250000000" }],
+      rugged: false,
+      launchpad: null,
+      lpLockedPct: null,
+      riskNames: [],
+    },
+  });
+  assert.equal(usdc.verdict, "SAFE");
+  assert.equal(usdc.riskScore, 0);
+  assert.equal(usdc.deployerRisk.flags.length, 0);
+  assert.equal(usdc.clusterRisk.flags.length, 0);
+});

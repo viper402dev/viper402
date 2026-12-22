@@ -82,6 +82,30 @@ export interface HolderRiskHolder {
   isPoolOrProgram: boolean;
   label: string | null;
 }
+export interface DeployerRisk {
+  deployerAddress: string | null;
+  deployerPct: number | null;
+  ownerAddress: string | null;
+  ownerPct: number | null;
+  priorTokensDeployed: number | null;
+  ruggedFlag: boolean;
+  hiddenOrReclaimableOwner: boolean;
+  launchpad: string | null;
+  flags: string[];
+  source: "rugcheck" | "goplus" | "onchain" | "unavailable";
+}
+
+export interface ClusterRisk {
+  detected: boolean;
+  networkCount: number;
+  insiderAccountCount: number;
+  clusteredSupplyPct: number | null;
+  largestClusterPct: number | null;
+  lpLockedPct: number | null;
+  flags: string[];
+  source: "rugcheck" | "goplus" | "heuristic" | "unavailable";
+}
+
 export interface HolderRiskResult {
   mint: string;
   verdict: Verdict;
@@ -105,6 +129,8 @@ export interface HolderRiskResult {
   };
   whales: { eoaOver2Pct: number; eoaOver5Pct: number; eoaOver10Pct: number };
   lp: { detectedInTop20: number; totalLpPct: number; accounts: { tokenAccount: string; owner: string | null; label: string; pct: number }[] };
+  deployerRisk?: DeployerRisk;
+  clusterRisk?: ClusterRisk;
   topHolders: HolderRiskHolder[];
   holdersAnalyzed?: number;
   cached: boolean;
@@ -303,6 +329,8 @@ export interface BaseHolderRiskResult {
   creatorPct: number | null;
   ownerPct: number | null;
   burnPct: number;
+  deployerRisk?: DeployerRisk;
+  clusterRisk?: ClusterRisk;
   holders: unknown[];
   sources: Record<string, string>;
   cached: boolean;

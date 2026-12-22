@@ -1,6 +1,6 @@
 {
   "name": "viper402-mcp",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "mcpName": "dev.viper402/viper402-mcp",
   "type": "module",
   "description": "MCP server for the Viper402 x402 Solana + Base pre-trade safety API: 10 tools (5 Solana + 5 Base) for preflight, batch preflight, holder-risk, pre-sign transaction firewall & safe-swap",

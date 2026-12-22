@@ -1,5 +1,8 @@
 # viper402-sdk
 
+
+> **Tip — Save 60% on multi-token scans:** Use `batchPreflight()` / `baseBatchPreflight()` (**$0.04 USDC** for up to 10 tokens in one x402 settlement = $0.004/token). `holderRisk()` and `baseHolderRisk()` now include 1:1 `deployerRisk` and `clusterRisk` TypeScript types.
+
 Lightweight TypeScript client for **[Viper402](https://viper402.dev)**: x402 pre-trade token safety and safety-gated swap building for autonomous Solana agents, plus Base ERC-20 pre-trade safety.
 
 - Zero runtime dependencies, ESM with `.d.ts` types, Node 18+ / Bun / Deno / Workers / browsers

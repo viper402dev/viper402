@@ -25,7 +25,7 @@ export const BASE_MAINNET = "eip155:8453" as const;
 export const BASE_USDC = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
 
 export const SERVICE_NAME = "Viper402";
-export const VERSION = "1.5.0";
+export const VERSION = "1.6.0";
 
 export interface Env {
   RATE_LIMITER: DurableObjectNamespace<RateLimiterDO>;

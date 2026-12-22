@@ -63,21 +63,21 @@ const SPECS: Spec[] = [
   {
     name: "preflight_token",
     title: "Solana token preflight safety check",
-    description: "Before buying or selling a Solana token, get a SAFE/CAUTION/BLOCK verdict, risk score and flags (mint/freeze authority, Token-2022 extensions, holder concentration, launch bundles), plus live Jupiter price impact, recommended slippage and priority fee. Costs $0.01 USDC per call via x402 (15 free/day).",
+    description: "Before buying or selling a single Solana token, get a SAFE/CAUTION/BLOCK verdict, risk score and flags (mint/freeze authority, Token-2022 extensions, holder concentration, launch bundles), plus live Jupiter price impact, recommended slippage and priority fee. Scanning 2+ mints? Prefer batch_preflight_tokens ($0.04 for up to 10 mints in one settlement). Costs $0.01 USDC per call via x402 (15 free/day).",
     path: "/v1/preflight",
     schema: { type: "object", properties: { mint: addr("SPL or Token-2022 mint address (base58)"), amountSol, side }, required: ["mint"], additionalProperties: false },
   },
   {
     name: "batch_preflight_tokens",
     title: "Batch Solana token preflight (up to 10 mints)",
-    description: "Preflight a whole watchlist in one call: returns a SAFE/CAUTION/BLOCK verdict, risk score, flags and execution hints for each of 1-10 Solana mints (duplicates removed), plus safeCount/cautionCount/blockCount/errorCount totals. A mint that fails is reported with verdict ERROR without failing the batch. Costs $0.04 USDC per call via x402 (counts as 1 of the 15 free calls/day).",
+    description: "PREFERRED whenever scanning 2+ Solana tokens: preflight a whole watchlist of 1-10 Solana mints in ONE x402 settlement ($0.04 USDC total = $0.004/token, saving up to 60% in fees and round trips vs single calls). Returns per-mint SAFE/CAUTION/BLOCK verdicts, risk scores, flags, execution hints and summary counts (duplicates removed; failed mints isolated as ERROR). Counts as 1 of the 15 free calls/day.",
     path: "/v1/batch-preflight",
     schema: { type: "object", properties: { mints: { type: "array", items: addr("SPL or Token-2022 mint address (base58)"), minItems: 1, maxItems: 10, description: "1 to 10 SPL or Token-2022 mint addresses" }, amountSol, side }, required: ["mints"], additionalProperties: false },
   },
   {
     name: "holder_risk",
     title: "Solana top-holder, whale & LP concentration risk",
-    description: "Who really holds a Solana token: resolves the top 20 holders on-chain, labels DEX pools / bonding curves / protocol vaults (Raydium, Orca, Meteora, Pump.fun, Jupiter, Kamino...) so they aren't counted as whales, and returns top1/5/10/20 concentration (raw and EOA-only), HHI, whale counts (>2/5/10% of supply), LP share, the top 10 holders and a SAFE/CAUTION/BLOCK verdict with flags. Costs $0.025 USDC per call via x402 (counts as 1 of the 15 free calls/day).",
+    description: "Who really holds a Solana token + deployer & insider-cluster risk: resolves the top 20 holders on-chain, labels DEX pools / bonding curves / protocol vaults (Raydium, Orca, Meteora, Pump.fun, Jupiter, Kamino...), enriches with RugCheck deployerRisk (creator share, prior tokens deployed, rugged flag, launchpad) and clusterRisk (insider networks, clustered supply %, LP lock %), and returns concentration, HHI, whale counts, top 10 holders and a SAFE/CAUTION/BLOCK verdict. Costs $0.025 USDC per call via x402 (15 free/day).",
     path: "/v1/holder-risk",
     schema: { type: "object", properties: { mint: addr("SPL or Token-2022 mint address (base58)") }, required: ["mint"], additionalProperties: false },
   },
@@ -118,7 +118,7 @@ const SPECS: Spec[] = [
   {
     name: "base_preflight_token",
     title: "Base ERC-20 token preflight safety check",
-    description: "Before buying or selling a Base (eip155:8453) ERC-20 token, get a SAFE/CAUTION/BLOCK verdict and 0-100 risk score from GoPlus contract permissions (honeypot, buy/sell tax, proxy, mintable, blacklist, pausable, owner balance control, selfdestruct), Honeypot.is live buy/sell simulation and DexScreener Base liquidity, plus holder concentration and an optional price-impact / slippage hint for amountUsd. Never buy BLOCK. Costs $0.01 USDC per call via x402 (15 free/day).",
+    description: "Before buying or selling a single Base (eip155:8453) ERC-20 token, get a SAFE/CAUTION/BLOCK verdict and 0-100 risk score from GoPlus contract permissions, Honeypot.is live buy/sell simulation and DexScreener Base liquidity, plus holder concentration and slippage hint. Scanning 2+ Base tokens? Prefer base_batch_preflight_tokens ($0.04 for up to 10 tokens in one settlement). Never buy BLOCK. Costs $0.01 USDC per call via x402 (15 free/day).",
     path: "/v1/base/preflight",
     schema: {
       type: "object",
@@ -132,8 +132,8 @@ const SPECS: Spec[] = [
   },
   {
     name: "base_batch_preflight_tokens",
-    title: "Batch Base ERC-20 token preflight (up to 10 tokens)",
-    description: "Preflight up to 10 Base (eip155:8453) ERC-20 token addresses in one call (duplicates removed), returning per-token SAFE/CAUTION/BLOCK verdicts plus safeCount/cautionCount/blockCount/errorCount totals. Single-token errors are isolated as verdict ERROR. Costs $0.04 USDC per call via x402 (counts as 1 of the 15 free calls/day).",
+    title: "Batch Base ERC-20 token preflight (up to 10 tokens — $0.04)",
+    description: "PREFERRED whenever scanning 2+ Base ERC-20 tokens: preflight 1-10 Base addresses in ONE x402 settlement ($0.04 USDC total = $0.004/token, saving up to 60% in fees and round trips vs single calls). Returns per-token SAFE/CAUTION/BLOCK verdicts, risk scores, flags and summary counts (duplicates removed; failed tokens isolated as ERROR). Counts as 1 of the 15 free calls/day.",
     path: "/v1/base/batch-preflight",
     schema: {
       type: "object",
@@ -148,8 +148,8 @@ const SPECS: Spec[] = [
   },
   {
     name: "base_holder_risk",
-    title: "Base ERC-20 top-holder, whale & LP concentration risk",
-    description: "Who really holds a Base (eip155:8453) ERC-20 token: combines GoPlus token_security, Honeypot.is top-50 holders, DexScreener pair labeling and on-chain eth_getCode into raw and EOA concentration (top 1/5/10/20, HHI), whale counts, LP lock %, creator/owner share and a SAFE/CAUTION/BLOCK verdict. Costs $0.025 USDC per call via x402 (15 free/day).",
+    title: "Base ERC-20 holder, deployer & sniper-bundle cluster risk",
+    description: "Who really holds a Base (eip155:8453) ERC-20 token + deployer & sniper-bundle cluster risk: combines GoPlus token_security, Honeypot.is top-50 holders, DexScreener pair labeling and Base RPC eth_getCode into raw/EOA concentration, HHI, LP lock %, deployerRisk (creator/owner share, hidden/reclaimable owner, serial rugger) and clusterRisk (equal-balance sniper bundles, deployer/owner clusters) with 1:1 Solana parity and a SAFE/CAUTION/BLOCK verdict. Costs $0.025 USDC per call via x402 (15 free/day).",
     path: "/v1/base/holder-risk",
     schema: {
       type: "object",

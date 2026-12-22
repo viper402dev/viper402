@@ -11,9 +11,11 @@ import { BASE_CANONICAL, EVM_ADDRESS_RE, type GoPlusToken } from "./basePrefligh
 import { baseRpcBatch } from "./baseRpc.js";
 import { cacheGet, cacheKey, cacheSet } from "./cache.js";
 import { fetchJson, UpstreamError } from "./upstream.js";
+import { type ClusterRisk, type DeployerRisk } from "./holderRiskSignals.js";
+export type { ClusterRisk, DeployerRisk } from "./holderRiskSignals.js";
 
 const UPSTREAM_TIMEOUT_MS = 4500;
-const UA = { "user-agent": "Viper402/1.5 (+https://viper402.dev)", accept: "application/json" };
+const UA = { "user-agent": "Viper402/1.6 (+https://viper402.dev)", accept: "application/json" };
 const BURN_ADDRS = new Set([
   "0x0000000000000000000000000000000000000000",
   "0x000000000000000000000000000000000000dead",
@@ -84,6 +86,8 @@ export interface BaseHolderRiskResult {
   creatorPct: number | null;
   ownerPct: number | null;
   burnPct: number;
+  deployerRisk: DeployerRisk;
+  clusterRisk: ClusterRisk;
   holders: BaseHolderEntry[];
   sources: {
     goplus: "ok" | "not_found" | "error";
@@ -441,6 +445,94 @@ export async function runBaseHolderRisk(cfg: Config, input: unknown): Promise<Ba
     if (whales.eoaOver5Pct >= 3) { flags.push("MULTIPLE_WHALES_OVER_5PCT"); risk += 12; }
   }
 
+  // ---- deployer & cluster/bundle signals (1:1 parity with Solana /v1/holder-risk) ----
+  const deployerFlags: string[] = [];
+  const clusterFlags: string[] = [];
+  const ruggedFlag = gp?.is_honeypot === "1" || gp?.cannot_sell_all === "1" || gp?.selfdestruct === "1";
+  const hiddenOrReclaimableOwner =
+    gp?.hidden_owner === "1" || gp?.can_take_back_ownership === "1" || gp?.owner_change_balance === "1";
+
+  const launchpadMatch = dsPairs
+    .map((p) => p.dexId?.toLowerCase() ?? "")
+    .find((d) => /clanker|virtuals|zora|fomo|wow/i.test(d));
+
+  const priorRugCount = num(gp?.honeypot_with_same_creator);
+  if (!canonical) {
+    if (ruggedFlag) { deployerFlags.push("HONEYPOT_OR_RUG_CONTRACT"); flags.push("HONEYPOT_OR_RUG_CONTRACT"); risk += 30; }
+    if (hiddenOrReclaimableOwner) { deployerFlags.push("HIDDEN_OR_RECLAIMABLE_OWNER"); flags.push("HIDDEN_OR_RECLAIMABLE_OWNER"); risk += 20; }
+    if (priorRugCount !== null && priorRugCount > 0) { deployerFlags.push("SERIAL_RUG_DEPLOYER"); flags.push("SERIAL_RUG_DEPLOYER"); risk += 25; }
+    if (flags.includes("CREATOR_HOLDS_HIGH_SHARE")) deployerFlags.push("CREATOR_HOLDS_HIGH_SHARE");
+    else if (flags.includes("CREATOR_HOLDS_SHARE")) deployerFlags.push("CREATOR_HOLDS_SHARE");
+    if (flags.includes("OWNER_HOLDS_HIGH_SHARE")) deployerFlags.push("OWNER_HOLDS_HIGH_SHARE");
+  }
+
+  const deployerRisk: DeployerRisk = {
+    deployerAddress: creatorAddr,
+    deployerPct: creatorPct,
+    ownerAddress: ownerAddr,
+    ownerPct,
+    priorTokensDeployed: priorRugCount !== null ? Math.round(priorRugCount) : null,
+    ruggedFlag,
+    hiddenOrReclaimableOwner,
+    launchpad: launchpadMatch ?? null,
+    flags: deployerFlags,
+    source: gpStatus === "ok" ? "goplus" : "unavailable",
+  };
+
+  // Detect sniper/bundle equal-balance EOA clusters (3+ EOAs >= 1% within 5% relative size)
+  const significantEoas = eoaList.filter((h) => h.pct >= 1);
+  const sniperGroups: BaseHolderEntry[][] = [];
+  const used = new Set<string>();
+  for (let i = 0; i < significantEoas.length; i++) {
+    const anchor = significantEoas[i]!;
+    if (used.has(anchor.address)) continue;
+    const grp = [anchor];
+    for (let j = i + 1; j < significantEoas.length; j++) {
+      const cand = significantEoas[j]!;
+      if (used.has(cand.address)) continue;
+      if (Math.abs(cand.pct - anchor.pct) / anchor.pct <= 0.05) grp.push(cand);
+    }
+    if (grp.length >= 3) {
+      sniperGroups.push(grp);
+      for (const g of grp) used.add(g.address);
+    }
+  }
+
+  const distinctCreatorOwner = Boolean(creatorAddr && ownerAddr && creatorAddr !== ownerAddr);
+  const creatorOwnerCombinedPct =
+    distinctCreatorOwner && (creatorPct ?? 0) + (ownerPct ?? 0) >= 15
+      ? round2(Math.min(100, (creatorPct ?? 0) + (ownerPct ?? 0)))
+      : null;
+
+  const isInDex = gp?.is_in_dex === "1" || dsPairs.length > 0;
+  const groupPcts = sniperGroups.map((g) => round2(Math.min(100, g.reduce((s, h) => s + h.pct, 0))));
+  if (creatorOwnerCombinedPct !== null) groupPcts.push(creatorOwnerCombinedPct);
+
+  const networkCount = groupPcts.length;
+  const insiderAccountCount =
+    sniperGroups.reduce((s, g) => s + g.length, 0) + (creatorOwnerCombinedPct !== null ? 2 : 0);
+  const clusteredSupplyPct = groupPcts.length > 0 ? round2(Math.min(100, groupPcts.reduce((s, p) => s + p, 0))) : null;
+  const largestClusterPct = groupPcts.length > 0 ? round2(Math.max(...groupPcts)) : null;
+
+  if (!canonical) {
+    if (sniperGroups.length > 0) { clusterFlags.push("SNIPER_BUNDLE_PATTERN"); flags.push("SNIPER_BUNDLE_PATTERN"); risk += 18; }
+    if (creatorOwnerCombinedPct !== null) { clusterFlags.push("DEPLOYER_OWNER_CLUSTER"); flags.push("DEPLOYER_OWNER_CLUSTER"); risk += 15; }
+    if (gp?.is_in_dex === "0" && dsPairs.length === 0) { clusterFlags.push("NOT_IN_DEX"); flags.push("NOT_IN_DEX"); risk += 15; }
+    if (flags.includes("UNLOCKED_LP_RUG_RISK")) clusterFlags.push("UNLOCKED_LP_RUG_RISK");
+    else if (flags.includes("UNLOCKED_LP_ELEVATED")) clusterFlags.push("UNLOCKED_LP_ELEVATED");
+  }
+
+  const clusterRisk: ClusterRisk = {
+    detected: networkCount > 0 || (gp?.is_in_dex === "0" && dsPairs.length === 0),
+    networkCount,
+    insiderAccountCount,
+    clusteredSupplyPct,
+    largestClusterPct,
+    lpLockedPct: lockedLpPct,
+    flags: clusterFlags,
+    source: gpStatus === "ok" ? "goplus" : (hpStatus === "ok" ? "heuristic" : "unavailable"),
+  };
+
   if (gpStatus === "error" || hpStatus === "error") {
     flags.push("PARTIAL_SOURCE_COVERAGE");
     risk += 8;
@@ -481,6 +573,8 @@ export async function runBaseHolderRisk(cfg: Config, input: unknown): Promise<Ba
     creatorPct,
     ownerPct,
     burnPct,
+    deployerRisk,
+    clusterRisk,
     holders: classified.slice(0, 20),
     sources: {
       goplus: gpStatus,

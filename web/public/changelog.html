@@ -77,7 +77,7 @@
       "publisher": {
         "@id": "https://viper402.dev/#organization"
       },
-      "dateModified": "2026-12-20",
+      "dateModified": "2026-12-21",
       "inLanguage": "en",
       "breadcrumb": {
         "@type": "BreadcrumbList",
@@ -129,11 +129,20 @@
       <p class="lede-answer">What shipped in Viper402, newest first. Dates come from the project's commit history.</p>
       <div class="changelog">
         <article class="cl-day">
+          <h2><time datetime="2026-12-21">December 21, 2026</time></h2>
+          <ul>
+            <li><b>API v1.6.0 — Deployer &amp; cluster/bundle risk on <code>/v1/holder-risk</code> and <code>/v1/base/holder-risk</code>.</b> Both Solana and Base holder-risk endpoints now return 1:1 <code>deployerRisk</code> (creator/owner concentration, prior deployments/rugs, rugged flag, hidden/reclaimable owner, launchpad) and <code>clusterRisk</code> (RugCheck insider networks and clustered supply on Solana; equal-balance sniper bundles, deployer/owner clusters and unlisted-token flags on Base), with graceful fallback when an enrichment source is unavailable.</li>
+            <li><b>Batch preflight surfacing.</b> Highlighted <code>POST /v1/batch-preflight</code> and <code>POST /v1/base/batch-preflight</code> ($0.04 USDC for up to 10 tokens in one x402 settlement — 60% cheaper than single calls) across the x402 catalog, MCP tool descriptions, <code>llms.txt</code> and viper402.dev.</li>
+            <li><b>MCP &amp; SDK sync.</b> Published <code>viper402-mcp</code> 0.7.0 and <code>viper402-sdk</code> 0.6.0 with updated <code>DeployerRisk</code> / <code>ClusterRisk</code> TypeScript types, batch-preflight agent guidance and clearer 402 payment hints.</li>
+          </ul>
+        </article>
+        <article class="cl-day">
           <h2><time datetime="2026-12-20">December 20, 2026</time></h2>
           <ul>
             <li><b>Base liquidity fallback.</b> When DexScreener throttles requests and fallback sources return empty results, Base preflight now reports <code>LIQUIDITY_UNKNOWN</code> (CAUTION) instead of a false <code>NO_LIQUIDITY</code> BLOCK. GoPlus liquidity data was added as an extra fallback.</li>
             <li><b>Liquidity cross-check.</b> When liquidity comes from the Honeypot.is fallback, it is cross-checked against GoPlus liquidity and the larger value is kept, so Uniswap V4 tokens are no longer tripped by small dust pairs.</li>
             <li><b>Base bridge verification fix.</b> The Base Standard Bridge check now uses the configured Base RPC with public fallbacks, so verified bridged tokens such as VIRTUAL are correctly downgraded from BLOCK to CAUTION.</li>
+            <li><b>Pre-payment validation &amp; x402 discovery polish.</b> Malformed JSON and invalid paid payloads now return <code>400</code> before payment verification/settlement, unsupported HTTP methods return <code>405</code> with an <code>Allow</code> header, <code>/.well-known/x402.json</code> was added as a 200 alias, and <code>/openapi.json</code> now defines <code>components.securitySchemes.x402PaymentSignature</code>.</li>
             <li><b>Website.</b> Added the <a href="/compare">comparison</a>, <a href="/faq">FAQ</a> and changelog pages.</li>
           </ul>
         </article>

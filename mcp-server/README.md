@@ -1,5 +1,8 @@
 # viper402-mcp
 
+
+> **Tip — Save 60% on multi-token scans:** When checking 2+ tokens, use `batch_preflight_tokens` or `base_batch_preflight_tokens` (**$0.04 USDC** for up to 10 tokens in one x402 settlement = $0.004/token). Both `holder_risk` and `base_holder_risk` now return 1:1 `deployerRisk` and `clusterRisk` (insider networks, serial ruggers, sniper bundles).
+
 MCP server for the [Viper402](https://viper402.dev) x402 Solana + Base pre-trade safety, holder-risk, pre-sign transaction firewall & safe-swap API. It exposes ten tools to AI agents over stdio, and the same ten tools are available with zero install from the hosted remote Streamable HTTP endpoint at `https://api.viper402.dev/mcp`: `preflight_token`, `batch_preflight_tokens`, `holder_risk`, `simulate_tx`, `build_safe_swap` (Solana) and `base_preflight_token`, `base_batch_preflight_tokens`, `base_holder_risk`, `base_simulate_tx`, `base_build_safe_swap` (Base ERC-20).
 
 - Website: https://viper402.dev

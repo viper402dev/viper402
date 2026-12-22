@@ -503,3 +503,115 @@ test("base build-safe-swap: BLOCK token -> 422 TOKEN_BLOCKED; simulation revert 
   const pr = JSON.parse(atob(r402.headers.get("payment-required")!));
   assert.equal(pr.accepts[0].amount, "15000");
 });
+
+
+test("base holder-risk: deployerRisk, sniper-bundle clusterRisk, serial rugger & 1:1 schema parity with Solana", async () => {
+  const TEST_TOKEN = "0xabcdef0000000000000000000000000000001234";
+  const CREATOR = "0x2222222222222222222222222222222222222222";
+  const OWNER = "0x3333333333333333333333333333333333333333";
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = (async (url: string | URL) => {
+    const u = String(url);
+    if (u.includes("gopluslabs.io")) {
+      return jsonRes({
+        code: 1,
+        result: {
+          [TEST_TOKEN]: {
+            token_name: "BundleRug",
+            token_symbol: "BRUG",
+            total_supply: "1000000",
+            holder_count: "40",
+            creator_address: CREATOR,
+            creator_percent: "0.08",
+            owner_address: OWNER,
+            owner_percent: "0.09",
+            hidden_owner: "1",
+            honeypot_with_same_creator: "3",
+            is_in_dex: "0",
+            holders: [],
+            lp_holders: [],
+          },
+        },
+      });
+    }
+    if (u.includes("honeypot.is")) {
+      return jsonRes({
+        totalSupply: "1000000",
+        holders: [
+          { address: "0x4444444444444444444444444444444444444441", balance: "40000", isContract: false }, // 4.0%
+          { address: "0x4444444444444444444444444444444444444442", balance: "40500", isContract: false }, // 4.05%
+          { address: "0x4444444444444444444444444444444444444443", balance: "39800", isContract: false }, // 3.98%
+          { address: CREATOR, balance: "80000", isContract: false }, // 8%
+          { address: OWNER, balance: "90000", isContract: false }, // 9%
+        ],
+      });
+    }
+    if (u.includes("dexscreener.com")) {
+      return jsonRes([]);
+    }
+    return jsonRes({}, 404);
+  }) as typeof fetch;
+
+  try {
+    const cfg = loadConfig(mkEnv());
+    const res = await runBaseHolderRisk(cfg, { address: TEST_TOKEN });
+    assert.equal(res.deployerRisk.source, "goplus");
+    assert.equal(res.deployerRisk.deployerAddress, CREATOR);
+    assert.equal(res.deployerRisk.ownerAddress, OWNER);
+    assert.equal(res.deployerRisk.priorTokensDeployed, 3);
+    assert.equal(res.deployerRisk.hiddenOrReclaimableOwner, true);
+    assert.ok(res.deployerRisk.flags.includes("HIDDEN_OR_RECLAIMABLE_OWNER"));
+    assert.ok(res.deployerRisk.flags.includes("SERIAL_RUG_DEPLOYER"));
+
+    assert.equal(res.clusterRisk.detected, true);
+    assert.equal(res.clusterRisk.networkCount, 2); // sniper bundle + creator/owner cluster
+    assert.equal(res.clusterRisk.insiderAccountCount, 5); // 3 snipers + creator + owner
+    assert.ok(res.clusterRisk.flags.includes("SNIPER_BUNDLE_PATTERN"));
+    assert.ok(res.clusterRisk.flags.includes("DEPLOYER_OWNER_CLUSTER"));
+    assert.ok(res.clusterRisk.flags.includes("NOT_IN_DEX"));
+    assert.equal(res.verdict, "BLOCK");
+
+    // Verify 1:1 schema parity keys
+    const expectedDeployerKeys = [
+      "deployerAddress", "deployerPct", "flags", "hiddenOrReclaimableOwner",
+      "launchpad", "ownerAddress", "ownerPct", "priorTokensDeployed", "ruggedFlag", "source",
+    ];
+    const expectedClusterKeys = [
+      "clusteredSupplyPct", "detected", "flags", "insiderAccountCount",
+      "largestClusterPct", "lpLockedPct", "networkCount", "source",
+    ];
+    assert.deepEqual(Object.keys(res.deployerRisk).sort(), expectedDeployerKeys);
+    assert.deepEqual(Object.keys(res.clusterRisk).sort(), expectedClusterKeys);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("base holder-risk: graceful fallback when GoPlus fails (Honeypot.is only)", async () => {
+  const TEST_TOKEN2 = "0xabcdef0000000000000000000000000000005678";
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = (async (url: string | URL) => {
+    const u = String(url);
+    if (u.includes("gopluslabs.io")) return jsonRes({}, 500);
+    if (u.includes("honeypot.is")) {
+      return jsonRes({
+        totalSupply: "1000000",
+        holders: [
+          { address: "0x5555555555555555555555555555555555555551", balance: "20000", isContract: false },
+          { address: "0x5555555555555555555555555555555555555552", balance: "15000", isContract: false },
+        ],
+      });
+    }
+    return jsonRes([]);
+  }) as typeof fetch;
+
+  try {
+    const cfg = loadConfig(mkEnv());
+    const res = await runBaseHolderRisk(cfg, { address: TEST_TOKEN2 });
+    assert.equal(res.deployerRisk.source, "unavailable");
+    assert.equal(res.clusterRisk.source, "heuristic");
+    assert.equal(res.clusterRisk.detected, false);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
